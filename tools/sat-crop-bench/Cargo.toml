@@ -29,7 +29,7 @@ magemath = { version = "0.1.1", default-features = false }
 zensally = { path = "../../crates/zensally", features = ["zenlayout"] }
 
 [dev-dependencies]
-zenbench = "0.1.11"
+zenbench = "0.1.12"
 # eval_crop_v2 example: ONNX runtimes + JPEG/PNG I/O for the real-image
 # v0.1-vs-v0.2 comparison. Deps here keep the bench lib shim minimal.
 zensally-tract = { path = "../../crates/zensally-tract", features = ["ultraface", "yunet", "microsalnet", "selfie_seg"] }

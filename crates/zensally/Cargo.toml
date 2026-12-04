@@ -40,7 +40,7 @@ zenlayout = { version = "0.2.2", default-features = false, features = ["smart-cr
 zenpixels = { version = ">=0.2.14, <0.4.0", default-features = false, features = ["rgb"], optional = true }
 
 [dev-dependencies]
-zenbench = "0.1.11"
+zenbench = "0.1.12"
 
 [[bench]]
 name = "preprocess"
