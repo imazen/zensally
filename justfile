@@ -42,7 +42,7 @@ test-all:
 
 # Format code
 fmt:
-    cargo fmt -p zensally -p zensally-tract -p zensally-zentract
+    cargo fmt -p zensally -p zensally-micro -p zensally-tract -p zensally-zentract
 
 # Lint
 clippy:
@@ -131,12 +131,14 @@ coz-core-test:
 
 # Dependency refresh checks. Keep debug artifacts small on shared build hosts.
 verify-update:
-    cargo fmt -p zensally -p zensally-tract -p zensally-zentract -- --check
+    cargo fmt -p zensally -p zensally-micro -p zensally-tract -p zensally-zentract -- --check
     cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
     cargo test --workspace --all-features --locked
     cargo test --workspace --doc --all-features --locked
     cargo check -p zensally --no-default-features --locked
-    cargo check -p zensally --no-default-features --features serde,zenlayout --locked
+    cargo check -p zensally --no-default-features --features serde,zenlayout,zenpixels --locked
+    cargo check -p zensally-micro --no-default-features --locked
+    cargo check -p zensally-micro --no-default-features --features analyzer_v2 --locked
 
 # Counts unique resolved normal/build dependencies, excluding dev tooling.
 dependency-weight:

@@ -41,9 +41,7 @@ pub enum ImageRefError {
 impl fmt::Display for ImageRefError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::StrideTooSmall => {
-                f.write_str("row stride smaller than width * bytes_per_pixel")
-            }
+            Self::StrideTooSmall => f.write_str("row stride smaller than width * bytes_per_pixel"),
             Self::BufferTooSmall => {
                 f.write_str("pixel buffer too small for given dimensions and format")
             }

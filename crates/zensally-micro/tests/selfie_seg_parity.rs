@@ -175,5 +175,8 @@ fn selfie_seg_warm_forward_allocates_nothing() {
     let before = alloc_count::ALLOCS.load(Ordering::SeqCst);
     model.forward_nhwc(&input, &mut ws, &mut out);
     let allocs = alloc_count::ALLOCS.load(Ordering::SeqCst) - before;
-    assert_eq!(allocs, 0, "warm selfie_seg forward allocated {allocs} times");
+    assert_eq!(
+        allocs, 0,
+        "warm selfie_seg forward allocated {allocs} times"
+    );
 }

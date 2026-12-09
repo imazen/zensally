@@ -1,0 +1,433 @@
+# zensally-micro public API — supported surface (default features)
+# (regenerated on every `cargo test` by zenutils-apidoc; ZEN_API_DOC=check verifies, =off skips).
+# Encodings: crate-name prefix stripped; auto traits collapse to a
+# count + exceptions; trait impls collapse to one roster line per
+# type (method signatures live at the trait definition); blanket
+# impls omitted; re-export duplicates annotated `[also: path]`.
+# DO NOT EDIT BY HAND — commit regenerated changes with the code.
+#
+# files: zensally-micro.txt 390 lines (supported surface) | zensally-micro.features.txt 0 added (features: analyzer_v2,avx512,selfie_seg,std,w24,yunet) | zensally-micro.internal.txt 36 lines (79 hidden + 0 excluded-feature)
+# arch-unique surface: (none — portable on every target)
+
+## summary
+#
+#   pub modules                                10
+#   pub types (struct/enum/trait/alias)        51
+#   pub consts/statics                         87
+#   free functions                             42
+#   inherent methods                          124
+#   struct fields                              66
+#   enum variants                              38
+#   re-exports                                  2
+#   trait roster entries (type × trait)        42
+#   auto-trait-complete types                  23
+#
+# per-module pub lines:
+#   (root)                           96
+#   analyzer                         25
+#   arena                            37
+#   error                             4
+#   kernels                          43
+#   selfie_seg                       21
+#   w24                              68
+#   w24_plan                         84
+#   yunet                            42
+
+## items (375 lines)
+
+pub mod zensally_micro
+pub use At
+pub use Pulse
+pub mod analyzer
+pub fn analyzer::CropAnalyzerV2::build_integral_map(&mut self, &zensally::ImageRef<'_>, &[zensally::FocusRegion]) -> (zensally::sat_crop::DualIntegralMap, zensally::sat_crop::TargetToSrc)
+pub fn analyzer::CropAnalyzerV2::build_integral_map_with_pulse(&mut self, &zensally::ImageRef<'_>, &[zensally::FocusRegion], &dyn how_far::pulse::Pulse) -> core::result::Result<(zensally::sat_crop::DualIntegralMap, zensally::sat_crop::TargetToSrc), whereat::at::At<error::MicroError>>
+pub fn analyzer::CropAnalyzerV2::compute_crop(&mut self, &zensally::ImageRef<'_>, (u32, u32), zensally::sat_crop::SatCropMode, &[zensally::FocusRegion]) -> core::option::Option<zensally::CropRect>
+pub fn analyzer::CropAnalyzerV2::compute_crop_with_pulse(&mut self, &zensally::ImageRef<'_>, (u32, u32), zensally::sat_crop::SatCropMode, &[zensally::FocusRegion], &dyn how_far::pulse::Pulse) -> core::result::Result<core::option::Option<zensally::CropRect>, whereat::at::At<error::MicroError>>
+pub fn analyzer::CropAnalyzerV2::compute_crops(&mut self, &zensally::ImageRef<'_>, &[((u32, u32), zensally::sat_crop::SatCropMode)], &[zensally::FocusRegion]) -> alloc::vec::Vec<core::option::Option<zensally::CropRect>>
+pub fn analyzer::CropAnalyzerV2::compute_crops_with_pulse(&mut self, &zensally::ImageRef<'_>, &[((u32, u32), zensally::sat_crop::SatCropMode)], &[zensally::FocusRegion], &dyn how_far::pulse::Pulse) -> core::result::Result<alloc::vec::Vec<core::option::Option<zensally::CropRect>>, whereat::at::At<error::MicroError>>
+pub fn analyzer::CropAnalyzerV2::extract_metadata(&mut self, &zensally::ImageRef<'_>, &[zensally::FocusRegion]) -> zensally::metadata::CropMetadata
+pub fn analyzer::CropAnalyzerV2::extract_metadata_with_pulse(&mut self, &zensally::ImageRef<'_>, &[zensally::FocusRegion], &dyn how_far::pulse::Pulse) -> core::result::Result<zensally::metadata::CropMetadata, whereat::at::At<error::MicroError>>
+pub fn analyzer::CropAnalyzerV2::new() -> core::result::Result<Self, whereat::at::At<error::MicroError>>
+pub fn analyzer::CropAnalyzerV2::set_face_config(&mut self, yunet::YuNetConfig)
+pub fn analyzer::CropAnalyzerV2::with_face_config(yunet::YuNetConfig) -> core::result::Result<Self, whereat::at::At<error::MicroError>>
+pub fn analyzer::CropAnalyzerV2::workspace_bytes(&self) -> usize
+pub mod arena
+pub arena::BufId::A
+pub arena::BufId::B
+pub arena::BufId::SkipS16
+pub arena::BufId::SkipS8
+pub arena::StorageMode::F16
+pub arena::StorageMode::F32
+pub fn arena::ScratchArena::byte_footprint(&self) -> usize
+pub fn arena::ScratchArena::capacity(&self, arena::BufId) -> usize
+pub fn arena::ScratchArena::dims(&self) -> (usize, usize, usize, usize, usize)
+pub fn arena::ScratchArena::f16(&mut self, arena::BufId) -> &mut [u16]
+pub fn arena::ScratchArena::f32(&mut self, arena::BufId) -> &mut [f32]
+pub fn arena::ScratchArena::new(usize, usize, usize, usize, usize) -> Self
+pub fn arena::ScratchArena::new_f16(usize, usize, usize, usize, usize) -> Self
+pub fn arena::ScratchArena::parts_f32(&mut self) -> (&mut [f32], &mut [f32], &mut [f32], &mut [f32])
+pub fn arena::ScratchArena::row_scratch(&mut self) -> &mut [f32]
+pub fn arena::ScratchArena::storage(&self) -> arena::StorageMode
+pub fn arena::ScratchArena::two_f32(&mut self, arena::BufId, arena::BufId) -> (&mut [f32], &mut [f32])
+pub fn arena::ScratchArena::with_mode(arena::StorageMode, usize, usize, usize, usize, usize) -> Self
+pub fn arena::expand_f16(&[u16], &mut [f32])
+pub fn arena::f16_to_f32(u16) -> f32
+pub fn arena::f32_to_f16(f32) -> u16
+pub fn arena::pack_f16(&[f32], &mut [u16])
+pub mod error
+pub error::MicroError::Cancelled(enough::reason::StopReason)
+pub error::MicroError::Decompress(&'static str)
+pub error::MicroError::Model(&'static str)
+pub mod kernels
+pub kernels::Activation::HardSigmoid
+pub kernels::Activation::HardSwish
+pub kernels::Activation::Identity
+pub kernels::Activation::ReLU
+pub kernels::Activation::ReLU6
+pub kernels::Activation::Sigmoid
+pub fn kernels::Activation::scalar(self, f32) -> f32
+pub kernels::FpnDemoWeights::dil_dw: (&'a [f32], &'a [f32])
+pub kernels::FpnDemoWeights::dil_pw: (&'a [f32], &'a [f32])
+pub kernels::FpnDemoWeights::fuse_pw: (&'a [f32], &'a [f32])
+pub kernels::FpnDemoWeights::head_pw: (&'a [f32], &'a [f32])
+pub kernels::FpnDemoWeights::s16_dw: (&'a [f32], &'a [f32])
+pub kernels::FpnDemoWeights::s16_pw: (&'a [f32], &'a [f32])
+pub kernels::FpnDemoWeights::s4_dw: (&'a [f32], &'a [f32])
+pub kernels::FpnDemoWeights::s4_pw: (&'a [f32], &'a [f32])
+pub kernels::FpnDemoWeights::s8_dw: (&'a [f32], &'a [f32])
+pub kernels::FpnDemoWeights::s8_pw: (&'a [f32], &'a [f32])
+pub kernels::FpnDemoWeights::stem: (&'a [f32], &'a [f32])
+pub kernels::Peak::bbox: [f32; 4]
+pub kernels::Peak::kps: [f32; 5]
+pub kernels::Peak::score: f32
+pub kernels::Peak::x: usize
+pub kernels::Peak::y: usize
+pub mod selfie_seg
+pub fn selfie_seg::SelfieSegMicro::forward_from_nhwc_256_into(&mut self, &[f32], &mut [f32])
+pub fn selfie_seg::SelfieSegMicro::new() -> core::result::Result<Self, whereat::at::At<error::MicroError>>
+pub fn selfie_seg::SelfieSegMicro::workspace_bytes(&self) -> usize
+pub fn selfie_seg::SelfieSegModel::forward_nhwc(&self, &[f32], &mut selfie_seg::SelfieSegWorkspace, &mut [f32])
+pub fn selfie_seg::SelfieSegModel::from_onnx_bytes(&[u8]) -> core::result::Result<Self, whereat::at::At<error::MicroError>>
+pub fn selfie_seg::SelfieSegModel::new() -> core::result::Result<Self, whereat::at::At<error::MicroError>>
+pub fn selfie_seg::SelfieSegWorkspace::byte_footprint(&self) -> usize
+pub fn selfie_seg::SelfieSegWorkspace::new() -> Self
+pub mod w24
+pub enum w24::Op
+pub w24::Op::Add
+pub w24::Op::Concat
+pub w24::Op::Conv
+pub w24::Op::Conv::b: usize
+pub w24::Op::Conv::dilation: usize
+pub w24::Op::Conv::groups: usize
+pub w24::Op::Conv::pad: usize
+pub w24::Op::Conv::stride: usize
+pub w24::Op::Conv::w: usize
+pub w24::Op::Mean
+pub w24::Op::Mul
+pub w24::Op::Relu
+pub w24::Op::Sigmoid
+pub w24::Op::Transpose
+pub w24::Op::Transpose::b: usize
+pub w24::Op::Transpose::pad: usize
+pub w24::Op::Transpose::stride: usize
+pub w24::Op::Transpose::w: usize
+pub fn w24::MicroCropAnalyzer::build_integral_map(&mut self, &zensally::ImageRef<'_>, &[zensally::FocusRegion]) -> (zensally::sat_crop::DualIntegralMap, zensally::sat_crop::TargetToSrc)
+pub fn w24::MicroCropAnalyzer::build_integral_map_with_faces(&mut self, &zensally::ImageRef<'_>, &[zensally::sat_crop::FaceLandmarkInput], &[zensally::FocusRegion]) -> (zensally::sat_crop::DualIntegralMap, zensally::sat_crop::TargetToSrc)
+pub fn w24::MicroCropAnalyzer::build_integral_map_with_pulse(&mut self, &zensally::ImageRef<'_>, &[zensally::sat_crop::FaceLandmarkInput], &[zensally::FocusRegion], &dyn how_far::pulse::Pulse) -> core::result::Result<(zensally::sat_crop::DualIntegralMap, zensally::sat_crop::TargetToSrc), whereat::at::At<error::MicroError>>
+pub fn w24::MicroCropAnalyzer::compute_crop(&mut self, &zensally::ImageRef<'_>, (u32, u32), zensally::sat_crop::SatCropMode, &[zensally::FocusRegion]) -> core::option::Option<zensally::CropRect>
+pub fn w24::MicroCropAnalyzer::compute_crops(&mut self, &zensally::ImageRef<'_>, &[((u32, u32), zensally::sat_crop::SatCropMode)], &[zensally::FocusRegion]) -> alloc::vec::Vec<core::option::Option<zensally::CropRect>>
+pub fn w24::MicroCropAnalyzer::compute_crops_with_pulse(&mut self, &zensally::ImageRef<'_>, &[((u32, u32), zensally::sat_crop::SatCropMode)], &[zensally::FocusRegion], &dyn how_far::pulse::Pulse) -> core::result::Result<alloc::vec::Vec<core::option::Option<zensally::CropRect>>, whereat::at::At<error::MicroError>>
+pub fn w24::MicroCropAnalyzer::extract_metadata(&mut self, &zensally::ImageRef<'_>, &[zensally::FocusRegion]) -> zensally::metadata::CropMetadata
+pub fn w24::MicroCropAnalyzer::extract_metadata_with_faces(&mut self, &zensally::ImageRef<'_>, &[zensally::sat_crop::FaceLandmarkInput], &[zensally::FocusRegion]) -> zensally::metadata::CropMetadata
+pub fn w24::MicroCropAnalyzer::new() -> core::result::Result<Self, whereat::at::At<error::MicroError>>
+pub fn w24::MicroCropAnalyzer::workspace_bytes(&self) -> usize
+pub struct w24::Node
+pub w24::Node::inputs: &'static [usize]
+pub w24::Node::op: w24::Op
+pub fn w24::W24MicroModel::extract_stride8_features(&self, &w24::W24Workspace, &[f32]) -> w24::W24Stride8Features
+pub fn w24::W24MicroModel::forward_nhwc(&self, &[f32], &mut w24::W24Workspace, &mut [f32])
+pub fn w24::W24MicroModel::new() -> core::result::Result<Self, whereat::at::At<error::MicroError>>
+pub w24::W24Stride8Features::matte_32x32: [f32; 1024]
+pub w24::W24Stride8Features::saliency_32x32: [f32; 1024]
+pub w24::W24Stride8Features::semantic_energy_32x32: [f32; 1024]
+pub fn w24::W24Workspace::byte_footprint(&self) -> usize
+pub fn w24::W24Workspace::new() -> Self
+pub struct w24::Weight
+pub w24::Weight::bytes: usize
+pub w24::Weight::dims: &'static [usize]
+pub w24::Weight::name: &'static str
+pub w24::Weight::offset: usize
+pub mod w24_plan
+pub mod w24_plan::idx
+pub const w24_plan::idx::BOTTLENECK_0_CONV_0_WEIGHT: usize
+pub const w24_plan::idx::BOTTLENECK_0_CONV_0_WEIGHT_BIAS: usize
+pub const w24_plan::idx::BOTTLENECK_0_CONV_3_WEIGHT: usize
+pub const w24_plan::idx::BOTTLENECK_0_CONV_3_WEIGHT_BIAS: usize
+pub const w24_plan::idx::BOTTLENECK_0_CONV_6_WEIGHT: usize
+pub const w24_plan::idx::BOTTLENECK_0_CONV_6_WEIGHT_BIAS: usize
+pub const w24_plan::idx::BOTTLENECK_1_CONV_0_WEIGHT: usize
+pub const w24_plan::idx::BOTTLENECK_1_CONV_0_WEIGHT_BIAS: usize
+pub const w24_plan::idx::BOTTLENECK_1_CONV_3_WEIGHT: usize
+pub const w24_plan::idx::BOTTLENECK_1_CONV_3_WEIGHT_BIAS: usize
+pub const w24_plan::idx::BOTTLENECK_1_CONV_6_WEIGHT: usize
+pub const w24_plan::idx::BOTTLENECK_1_CONV_6_WEIGHT_BIAS: usize
+pub const w24_plan::idx::BOTTLENECK_2_CONV_0_WEIGHT: usize
+pub const w24_plan::idx::BOTTLENECK_2_CONV_0_WEIGHT_BIAS: usize
+pub const w24_plan::idx::BOTTLENECK_2_CONV_3_WEIGHT: usize
+pub const w24_plan::idx::BOTTLENECK_2_CONV_3_WEIGHT_BIAS: usize
+pub const w24_plan::idx::BOTTLENECK_2_CONV_6_WEIGHT: usize
+pub const w24_plan::idx::BOTTLENECK_2_CONV_6_WEIGHT_BIAS: usize
+pub const w24_plan::idx::BOTTLENECK_3_CONV_0_WEIGHT: usize
+pub const w24_plan::idx::BOTTLENECK_3_CONV_0_WEIGHT_BIAS: usize
+pub const w24_plan::idx::BOTTLENECK_3_CONV_3_WEIGHT: usize
+pub const w24_plan::idx::BOTTLENECK_3_CONV_3_WEIGHT_BIAS: usize
+pub const w24_plan::idx::BOTTLENECK_3_CONV_6_WEIGHT: usize
+pub const w24_plan::idx::BOTTLENECK_3_CONV_6_WEIGHT_BIAS: usize
+pub const w24_plan::idx::ENC1_0_CONV_0_WEIGHT: usize
+pub const w24_plan::idx::ENC1_0_CONV_0_WEIGHT_BIAS: usize
+pub const w24_plan::idx::ENC1_0_CONV_3_WEIGHT: usize
+pub const w24_plan::idx::ENC1_0_CONV_3_WEIGHT_BIAS: usize
+pub const w24_plan::idx::ENC1_0_CONV_6_WEIGHT: usize
+pub const w24_plan::idx::ENC1_0_CONV_6_WEIGHT_BIAS: usize
+pub const w24_plan::idx::ENC1_1_CONV_0_WEIGHT: usize
+pub const w24_plan::idx::ENC1_1_CONV_0_WEIGHT_BIAS: usize
+pub const w24_plan::idx::ENC1_1_CONV_3_WEIGHT: usize
+pub const w24_plan::idx::ENC1_1_CONV_3_WEIGHT_BIAS: usize
+pub const w24_plan::idx::ENC1_1_CONV_6_WEIGHT: usize
+pub const w24_plan::idx::ENC1_1_CONV_6_WEIGHT_BIAS: usize
+pub const w24_plan::idx::ENC2_0_CONV_0_WEIGHT: usize
+pub const w24_plan::idx::ENC2_0_CONV_0_WEIGHT_BIAS: usize
+pub const w24_plan::idx::ENC2_0_CONV_3_WEIGHT: usize
+pub const w24_plan::idx::ENC2_0_CONV_3_WEIGHT_BIAS: usize
+pub const w24_plan::idx::ENC2_0_CONV_6_WEIGHT: usize
+pub const w24_plan::idx::ENC2_0_CONV_6_WEIGHT_BIAS: usize
+pub const w24_plan::idx::ENC2_1_CONV_0_WEIGHT: usize
+pub const w24_plan::idx::ENC2_1_CONV_0_WEIGHT_BIAS: usize
+pub const w24_plan::idx::ENC2_1_CONV_3_WEIGHT: usize
+pub const w24_plan::idx::ENC2_1_CONV_3_WEIGHT_BIAS: usize
+pub const w24_plan::idx::ENC2_1_CONV_6_WEIGHT: usize
+pub const w24_plan::idx::ENC2_1_CONV_6_WEIGHT_BIAS: usize
+pub const w24_plan::idx::ENC3_0_CONV_0_WEIGHT: usize
+pub const w24_plan::idx::ENC3_0_CONV_0_WEIGHT_BIAS: usize
+pub const w24_plan::idx::ENC3_0_CONV_3_WEIGHT: usize
+pub const w24_plan::idx::ENC3_0_CONV_3_WEIGHT_BIAS: usize
+pub const w24_plan::idx::ENC3_0_CONV_6_FC1_BIAS: usize
+pub const w24_plan::idx::ENC3_0_CONV_6_FC1_WEIGHT: usize
+pub const w24_plan::idx::ENC3_0_CONV_6_FC2_BIAS: usize
+pub const w24_plan::idx::ENC3_0_CONV_6_FC2_WEIGHT: usize
+pub const w24_plan::idx::ENC3_0_CONV_7_WEIGHT: usize
+pub const w24_plan::idx::ENC3_0_CONV_7_WEIGHT_BIAS: usize
+pub const w24_plan::idx::ENC3_1_CONV_0_WEIGHT: usize
+pub const w24_plan::idx::ENC3_1_CONV_0_WEIGHT_BIAS: usize
+pub const w24_plan::idx::ENC3_1_CONV_3_WEIGHT: usize
+pub const w24_plan::idx::ENC3_1_CONV_3_WEIGHT_BIAS: usize
+pub const w24_plan::idx::ENC3_1_CONV_6_FC1_BIAS: usize
+pub const w24_plan::idx::ENC3_1_CONV_6_FC1_WEIGHT: usize
+pub const w24_plan::idx::ENC3_1_CONV_6_FC2_BIAS: usize
+pub const w24_plan::idx::ENC3_1_CONV_6_FC2_WEIGHT: usize
+pub const w24_plan::idx::ENC3_1_CONV_7_WEIGHT: usize
+pub const w24_plan::idx::ENC3_1_CONV_7_WEIGHT_BIAS: usize
+pub const w24_plan::idx::HEAD_BIAS: usize
+pub const w24_plan::idx::HEAD_WEIGHT: usize
+pub const w24_plan::idx::STEM_0_WEIGHT: usize
+pub const w24_plan::idx::STEM_0_WEIGHT_BIAS: usize
+pub const w24_plan::idx::UP1_WEIGHT: usize
+pub const w24_plan::idx::UP1_WEIGHT_BIAS: usize
+pub const w24_plan::idx::UP2_WEIGHT: usize
+pub const w24_plan::idx::UP2_WEIGHT_BIAS: usize
+pub const w24_plan::idx::UP3_WEIGHT: usize
+pub const w24_plan::idx::UP3_WEIGHT_BIAS: usize
+pub const w24_plan::idx::VAL_170: usize
+pub const w24_plan::MODEL_BYTES: usize
+pub const w24_plan::MODEL_SHA256: &str
+pub const w24_plan::NODES: &[w24::Node]
+pub const w24_plan::WEIGHTS: &[w24::Weight]
+pub mod yunet
+pub yunet::YuNetConfig::nms_iou_threshold: f32
+pub yunet::YuNetConfig::score_threshold: f32
+pub fn yunet::YuNetConfig::new() -> Self
+pub fn yunet::YuNetConfig::with_nms_iou_threshold(self, f32) -> Self
+pub fn yunet::YuNetConfig::with_score_threshold(self, f32) -> Self
+pub fn yunet::YuNetMicroDetector::detect_with_landmarks(&mut self, &zensally::ImageRef<'_>) -> alloc::vec::Vec<zensally::sat_crop::FaceLandmarkInput>
+pub fn yunet::YuNetMicroDetector::new() -> core::result::Result<Self, whereat::at::At<error::MicroError>>
+pub fn yunet::YuNetMicroDetector::set_config(&mut self, yunet::YuNetConfig)
+pub fn yunet::YuNetMicroDetector::with_config(yunet::YuNetConfig) -> core::result::Result<Self, whereat::at::At<error::MicroError>>
+pub fn yunet::YuNetMicroDetector::workspace_bytes(&self) -> usize
+pub fn yunet::YuNetModel::forward_nhwc(&self, &[f32], &mut yunet::YuNetWorkspace, &mut yunet::YuNetRawOutputs)
+pub fn yunet::YuNetModel::from_onnx_bytes(&[u8]) -> core::result::Result<Self, whereat::at::At<error::MicroError>>
+pub fn yunet::YuNetModel::new() -> core::result::Result<Self, whereat::at::At<error::MicroError>>
+pub yunet::YuNetRawOutputs::bbox: [alloc::vec::Vec<f32>; 3]
+pub yunet::YuNetRawOutputs::cls: [alloc::vec::Vec<f32>; 3]
+pub yunet::YuNetRawOutputs::kps: [alloc::vec::Vec<f32>; 3]
+pub yunet::YuNetRawOutputs::obj: [alloc::vec::Vec<f32>; 3]
+pub fn yunet::YuNetRawOutputs::new() -> Self
+pub fn yunet::YuNetWorkspace::byte_footprint(&self) -> usize
+pub fn yunet::YuNetWorkspace::new() -> Self
+pub enum Activation [also: kernels]
+pub Activation::HardSigmoid
+pub Activation::HardSwish
+pub Activation::Identity
+pub Activation::ReLU
+pub Activation::ReLU6
+pub Activation::Sigmoid
+pub fn kernels::Activation::scalar(self, f32) -> f32
+pub enum BufId [also: arena]
+pub BufId::A
+pub BufId::B
+pub BufId::SkipS16
+pub BufId::SkipS8
+#[non_exhaustive] pub enum MicroError [also: error]
+pub MicroError::Cancelled(enough::reason::StopReason)
+pub MicroError::Decompress(&'static str)
+pub MicroError::Model(&'static str)
+pub enum StorageMode [also: arena]
+pub StorageMode::F16
+pub StorageMode::F32
+pub struct CropAnalyzerV2 [also: analyzer]
+pub fn analyzer::CropAnalyzerV2::build_integral_map(&mut self, &zensally::ImageRef<'_>, &[zensally::FocusRegion]) -> (zensally::sat_crop::DualIntegralMap, zensally::sat_crop::TargetToSrc)
+pub fn analyzer::CropAnalyzerV2::build_integral_map_with_pulse(&mut self, &zensally::ImageRef<'_>, &[zensally::FocusRegion], &dyn how_far::pulse::Pulse) -> core::result::Result<(zensally::sat_crop::DualIntegralMap, zensally::sat_crop::TargetToSrc), whereat::at::At<error::MicroError>>
+pub fn analyzer::CropAnalyzerV2::compute_crop(&mut self, &zensally::ImageRef<'_>, (u32, u32), zensally::sat_crop::SatCropMode, &[zensally::FocusRegion]) -> core::option::Option<zensally::CropRect>
+pub fn analyzer::CropAnalyzerV2::compute_crop_with_pulse(&mut self, &zensally::ImageRef<'_>, (u32, u32), zensally::sat_crop::SatCropMode, &[zensally::FocusRegion], &dyn how_far::pulse::Pulse) -> core::result::Result<core::option::Option<zensally::CropRect>, whereat::at::At<error::MicroError>>
+pub fn analyzer::CropAnalyzerV2::compute_crops(&mut self, &zensally::ImageRef<'_>, &[((u32, u32), zensally::sat_crop::SatCropMode)], &[zensally::FocusRegion]) -> alloc::vec::Vec<core::option::Option<zensally::CropRect>>
+pub fn analyzer::CropAnalyzerV2::compute_crops_with_pulse(&mut self, &zensally::ImageRef<'_>, &[((u32, u32), zensally::sat_crop::SatCropMode)], &[zensally::FocusRegion], &dyn how_far::pulse::Pulse) -> core::result::Result<alloc::vec::Vec<core::option::Option<zensally::CropRect>>, whereat::at::At<error::MicroError>>
+pub fn analyzer::CropAnalyzerV2::extract_metadata(&mut self, &zensally::ImageRef<'_>, &[zensally::FocusRegion]) -> zensally::metadata::CropMetadata
+pub fn analyzer::CropAnalyzerV2::extract_metadata_with_pulse(&mut self, &zensally::ImageRef<'_>, &[zensally::FocusRegion], &dyn how_far::pulse::Pulse) -> core::result::Result<zensally::metadata::CropMetadata, whereat::at::At<error::MicroError>>
+pub fn analyzer::CropAnalyzerV2::new() -> core::result::Result<Self, whereat::at::At<error::MicroError>>
+pub fn analyzer::CropAnalyzerV2::set_face_config(&mut self, yunet::YuNetConfig)
+pub fn analyzer::CropAnalyzerV2::with_face_config(yunet::YuNetConfig) -> core::result::Result<Self, whereat::at::At<error::MicroError>>
+pub fn analyzer::CropAnalyzerV2::workspace_bytes(&self) -> usize
+pub struct FpnDemoWeights<'a> [also: kernels]
+pub FpnDemoWeights::dil_dw: (&'a [f32], &'a [f32])
+pub FpnDemoWeights::dil_pw: (&'a [f32], &'a [f32])
+pub FpnDemoWeights::fuse_pw: (&'a [f32], &'a [f32])
+pub FpnDemoWeights::head_pw: (&'a [f32], &'a [f32])
+pub FpnDemoWeights::s16_dw: (&'a [f32], &'a [f32])
+pub FpnDemoWeights::s16_pw: (&'a [f32], &'a [f32])
+pub FpnDemoWeights::s4_dw: (&'a [f32], &'a [f32])
+pub FpnDemoWeights::s4_pw: (&'a [f32], &'a [f32])
+pub FpnDemoWeights::s8_dw: (&'a [f32], &'a [f32])
+pub FpnDemoWeights::s8_pw: (&'a [f32], &'a [f32])
+pub FpnDemoWeights::stem: (&'a [f32], &'a [f32])
+pub struct MicroCropAnalyzer [also: w24]
+pub fn w24::MicroCropAnalyzer::build_integral_map(&mut self, &zensally::ImageRef<'_>, &[zensally::FocusRegion]) -> (zensally::sat_crop::DualIntegralMap, zensally::sat_crop::TargetToSrc)
+pub fn w24::MicroCropAnalyzer::build_integral_map_with_faces(&mut self, &zensally::ImageRef<'_>, &[zensally::sat_crop::FaceLandmarkInput], &[zensally::FocusRegion]) -> (zensally::sat_crop::DualIntegralMap, zensally::sat_crop::TargetToSrc)
+pub fn w24::MicroCropAnalyzer::build_integral_map_with_pulse(&mut self, &zensally::ImageRef<'_>, &[zensally::sat_crop::FaceLandmarkInput], &[zensally::FocusRegion], &dyn how_far::pulse::Pulse) -> core::result::Result<(zensally::sat_crop::DualIntegralMap, zensally::sat_crop::TargetToSrc), whereat::at::At<error::MicroError>>
+pub fn w24::MicroCropAnalyzer::compute_crop(&mut self, &zensally::ImageRef<'_>, (u32, u32), zensally::sat_crop::SatCropMode, &[zensally::FocusRegion]) -> core::option::Option<zensally::CropRect>
+pub fn w24::MicroCropAnalyzer::compute_crops(&mut self, &zensally::ImageRef<'_>, &[((u32, u32), zensally::sat_crop::SatCropMode)], &[zensally::FocusRegion]) -> alloc::vec::Vec<core::option::Option<zensally::CropRect>>
+pub fn w24::MicroCropAnalyzer::compute_crops_with_pulse(&mut self, &zensally::ImageRef<'_>, &[((u32, u32), zensally::sat_crop::SatCropMode)], &[zensally::FocusRegion], &dyn how_far::pulse::Pulse) -> core::result::Result<alloc::vec::Vec<core::option::Option<zensally::CropRect>>, whereat::at::At<error::MicroError>>
+pub fn w24::MicroCropAnalyzer::extract_metadata(&mut self, &zensally::ImageRef<'_>, &[zensally::FocusRegion]) -> zensally::metadata::CropMetadata
+pub fn w24::MicroCropAnalyzer::extract_metadata_with_faces(&mut self, &zensally::ImageRef<'_>, &[zensally::sat_crop::FaceLandmarkInput], &[zensally::FocusRegion]) -> zensally::metadata::CropMetadata
+pub fn w24::MicroCropAnalyzer::new() -> core::result::Result<Self, whereat::at::At<error::MicroError>>
+pub fn w24::MicroCropAnalyzer::workspace_bytes(&self) -> usize
+pub struct Peak [also: kernels]
+pub Peak::bbox: [f32; 4]
+pub Peak::kps: [f32; 5]
+pub Peak::score: f32
+pub Peak::x: usize
+pub Peak::y: usize
+pub struct ScratchArena [also: arena]
+pub fn arena::ScratchArena::byte_footprint(&self) -> usize
+pub fn arena::ScratchArena::capacity(&self, arena::BufId) -> usize
+pub fn arena::ScratchArena::dims(&self) -> (usize, usize, usize, usize, usize)
+pub fn arena::ScratchArena::f16(&mut self, arena::BufId) -> &mut [u16]
+pub fn arena::ScratchArena::f32(&mut self, arena::BufId) -> &mut [f32]
+pub fn arena::ScratchArena::new(usize, usize, usize, usize, usize) -> Self
+pub fn arena::ScratchArena::new_f16(usize, usize, usize, usize, usize) -> Self
+pub fn arena::ScratchArena::parts_f32(&mut self) -> (&mut [f32], &mut [f32], &mut [f32], &mut [f32])
+pub fn arena::ScratchArena::row_scratch(&mut self) -> &mut [f32]
+pub fn arena::ScratchArena::storage(&self) -> arena::StorageMode
+pub fn arena::ScratchArena::two_f32(&mut self, arena::BufId, arena::BufId) -> (&mut [f32], &mut [f32])
+pub fn arena::ScratchArena::with_mode(arena::StorageMode, usize, usize, usize, usize, usize) -> Self
+pub struct SelfieSegMicro [also: selfie_seg]
+pub fn selfie_seg::SelfieSegMicro::forward_from_nhwc_256_into(&mut self, &[f32], &mut [f32])
+pub fn selfie_seg::SelfieSegMicro::new() -> core::result::Result<Self, whereat::at::At<error::MicroError>>
+pub fn selfie_seg::SelfieSegMicro::workspace_bytes(&self) -> usize
+pub struct SelfieSegModel [also: selfie_seg]
+pub fn selfie_seg::SelfieSegModel::forward_nhwc(&self, &[f32], &mut selfie_seg::SelfieSegWorkspace, &mut [f32])
+pub fn selfie_seg::SelfieSegModel::from_onnx_bytes(&[u8]) -> core::result::Result<Self, whereat::at::At<error::MicroError>>
+pub fn selfie_seg::SelfieSegModel::new() -> core::result::Result<Self, whereat::at::At<error::MicroError>>
+pub struct SelfieSegWorkspace [also: selfie_seg]
+pub fn selfie_seg::SelfieSegWorkspace::byte_footprint(&self) -> usize
+pub fn selfie_seg::SelfieSegWorkspace::new() -> Self
+pub struct W24MicroModel [also: w24]
+pub fn w24::W24MicroModel::extract_stride8_features(&self, &w24::W24Workspace, &[f32]) -> w24::W24Stride8Features
+pub fn w24::W24MicroModel::forward_nhwc(&self, &[f32], &mut w24::W24Workspace, &mut [f32])
+pub fn w24::W24MicroModel::new() -> core::result::Result<Self, whereat::at::At<error::MicroError>>
+pub struct W24Stride8Features [also: w24]
+pub W24Stride8Features::matte_32x32: [f32; 1024]
+pub W24Stride8Features::saliency_32x32: [f32; 1024]
+pub W24Stride8Features::semantic_energy_32x32: [f32; 1024]
+pub struct W24Workspace [also: w24]
+pub fn w24::W24Workspace::byte_footprint(&self) -> usize
+pub fn w24::W24Workspace::new() -> Self
+#[non_exhaustive] pub struct YuNetConfig [also: yunet]
+pub YuNetConfig::nms_iou_threshold: f32
+pub YuNetConfig::score_threshold: f32
+pub fn yunet::YuNetConfig::new() -> Self
+pub fn yunet::YuNetConfig::with_nms_iou_threshold(self, f32) -> Self
+pub fn yunet::YuNetConfig::with_score_threshold(self, f32) -> Self
+pub struct YuNetMicroDetector [also: yunet]
+pub fn yunet::YuNetMicroDetector::detect_with_landmarks(&mut self, &zensally::ImageRef<'_>) -> alloc::vec::Vec<zensally::sat_crop::FaceLandmarkInput>
+pub fn yunet::YuNetMicroDetector::new() -> core::result::Result<Self, whereat::at::At<error::MicroError>>
+pub fn yunet::YuNetMicroDetector::set_config(&mut self, yunet::YuNetConfig)
+pub fn yunet::YuNetMicroDetector::with_config(yunet::YuNetConfig) -> core::result::Result<Self, whereat::at::At<error::MicroError>>
+pub fn yunet::YuNetMicroDetector::workspace_bytes(&self) -> usize
+pub struct YuNetModel [also: yunet]
+pub fn yunet::YuNetModel::forward_nhwc(&self, &[f32], &mut yunet::YuNetWorkspace, &mut yunet::YuNetRawOutputs)
+pub fn yunet::YuNetModel::from_onnx_bytes(&[u8]) -> core::result::Result<Self, whereat::at::At<error::MicroError>>
+pub fn yunet::YuNetModel::new() -> core::result::Result<Self, whereat::at::At<error::MicroError>>
+pub struct YuNetRawOutputs [also: yunet]
+pub YuNetRawOutputs::bbox: [alloc::vec::Vec<f32>; 3]
+pub YuNetRawOutputs::cls: [alloc::vec::Vec<f32>; 3]
+pub YuNetRawOutputs::kps: [alloc::vec::Vec<f32>; 3]
+pub YuNetRawOutputs::obj: [alloc::vec::Vec<f32>; 3]
+pub fn yunet::YuNetRawOutputs::new() -> Self
+pub struct YuNetWorkspace [also: yunet]
+pub fn yunet::YuNetWorkspace::byte_footprint(&self) -> usize
+pub fn yunet::YuNetWorkspace::new() -> Self
+pub const SELFIE_SEG_SIZE: usize [also: selfie_seg]
+pub const YUNET_INPUT_SIZE: usize [also: yunet]
+pub fn bilinear_upsample2x_add_nhwc<const C: usize>(&[f32], usize, usize, &[f32], &mut [f32]) [also: kernels]
+pub fn centernet_peaks_3x3<const C: usize>(&[f32], usize, usize, usize, f32, &mut alloc::vec::Vec<kernels::Peak>) [also: kernels]
+pub fn conv1x1_head_sigmoid_nhwc<const CA: usize, const CB: usize>(&[f32], &[f32], usize, &[f32], f32, &mut [f32]) [also: kernels]
+pub fn conv3x3_s2_nhwc<const OUT_C: usize>(&[f32], usize, usize, &[f32], &[f32], kernels::Activation, &mut [f32]) [also: kernels]
+pub fn conv_transpose2x2_s2_cat_nhwc<const CA: usize, const CB: usize, const OUT_C: usize>(&[f32], &[f32], usize, usize, &[f32], &[f32], kernels::Activation, &mut [f32]) [also: kernels]
+pub fn conv_transpose2x2_s2_nhwc<const IN_C: usize, const OUT_C: usize>(&[f32], usize, usize, &[f32], &[f32], kernels::Activation, &mut [f32]) [also: kernels]
+pub fn depthwise_conv3x3_nhwc<const C: usize, const STRIDE: usize, const DILATION: usize>(&[f32], usize, usize, &[f32], &[f32], kernels::Activation, &mut [f32]) [also: kernels]
+pub fn downsample_512x384_to_256x256_nhwc(&[f32], &mut [f32]) [also: w24]
+pub fn fpn_demo_forward(&[f32], usize, usize, &mut arena::ScratchArena, &kernels::FpnDemoWeights<'_>, f32, &mut alloc::vec::Vec<kernels::Peak>) [also: kernels]
+pub fn pack_depthwise5x5_w(&[f32], usize) -> alloc::vec::Vec<f32> [also: kernels]
+pub fn pack_depthwise_w(&[f32], usize) -> alloc::vec::Vec<f32> [also: kernels]
+pub fn pack_pointwise_w(&[f32], usize, usize) -> alloc::vec::Vec<f32> [also: kernels]
+pub fn pack_stem_w(&[f32], usize) -> alloc::vec::Vec<f32> [also: kernels]
+pub fn pack_tconv_w(&[f32], usize, usize) -> alloc::vec::Vec<f32> [also: kernels]
+pub fn pointwise_conv1x1_nhwc<const IN_C: usize, const OUT_C: usize>(&[f32], usize, &[f32], &[f32], kernels::Activation, &mut [f32]) [also: kernels]
+pub fn pointwise_conv1x1_residual_nhwc<const IN_C: usize, const OUT_C: usize>(&[f32], usize, &[f32], &[f32], &[f32], kernels::Activation, &mut [f32]) [also: kernels]
+pub fn preprocess_image_256x256_nhwc(&zensally::ImageRef<'_>, &mut [f32]) [also: w24]
+pub fn preprocess_image_yunet_640_nhwc(&zensally::ImageRef<'_>, &mut [f32]) -> (f32, f32, f32) [also: yunet]
+pub fn se_gate_nhwc<const C: usize, const MID_C: usize>(&[f32], usize, usize, &[f32], &[f32], &[f32], &[f32], &mut [f32]) [also: kernels]
+pub type SelfieSegError = error::MicroError [also: selfie_seg]
+pub type W24CropFeatures = w24::W24Stride8Features [also: w24]
+pub type W24Error = error::MicroError [also: w24]
+pub type YuNetError = error::MicroError [also: yunet]
+
+## trait impls (14 types)
+
+arena::BufId: Clone, Copy, Debug, Eq, PartialEq
+arena::StorageMode: Clone, Copy, Debug, Eq, PartialEq
+error::MicroError: Clone, Debug, Display, Eq, Error, From<enough::reason::StopReason>, PartialEq, enough::reason::AsStopReason
+kernels::Activation: Clone, Copy, Debug, Eq, PartialEq
+kernels::Peak: Clone, Debug, PartialEq
+selfie_seg::SelfieSegMicro: zensally::SaliencyDetector
+selfie_seg::SelfieSegWorkspace: Default
+w24::Op: Clone, Copy, Debug, Eq, PartialEq
+w24::W24Stride8Features: Clone, Debug
+w24::W24Workspace: Default
+yunet::YuNetConfig: Clone, Debug, Default
+yunet::YuNetMicroDetector: zensally::FaceDetector
+yunet::YuNetRawOutputs: Default
+yunet::YuNetWorkspace: Default
+
+## auto traits
+
+23 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe

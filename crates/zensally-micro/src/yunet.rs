@@ -517,23 +517,58 @@ impl YuNetModel {
 
         // model0.conv2: 320x320x16 (a -> b -> a)
         // Use b for pw out, then dw back into a.
-        pointwise_conv1x1_nhwc::<16, 16>(a, 320 * 320, &self.m0_2.pw_w, &self.m0_2.pw_b, Identity, b);
+        pointwise_conv1x1_nhwc::<16, 16>(
+            a,
+            320 * 320,
+            &self.m0_2.pw_w,
+            &self.m0_2.pw_b,
+            Identity,
+            b,
+        );
         depthwise_conv3x3_nhwc::<16, 1, 1>(b, 320, 320, &self.m0_2.dw_w, &self.m0_2.dw_b, ReLU, a);
 
         // MaxPool 320x320x16 -> 160x160x16 (a -> b)
         maxpool2x2_s2_nhwc::<16>(a, 320, 320, b);
 
         // model1.conv1: 16->16 @ 160x160 (b -> a -> b)
-        pointwise_conv1x1_nhwc::<16, 16>(b, 160 * 160, &self.m1_1.pw_w, &self.m1_1.pw_b, Identity, a);
+        pointwise_conv1x1_nhwc::<16, 16>(
+            b,
+            160 * 160,
+            &self.m1_1.pw_w,
+            &self.m1_1.pw_b,
+            Identity,
+            a,
+        );
         depthwise_conv3x3_nhwc::<16, 1, 1>(a, 160, 160, &self.m1_1.dw_w, &self.m1_1.dw_b, ReLU, b);
         // model1.conv2: 16->32 @ 160x160 (b -> a -> b)
-        pointwise_conv1x1_nhwc::<16, 32>(b, 160 * 160, &self.m1_2.pw_w, &self.m1_2.pw_b, Identity, a);
+        pointwise_conv1x1_nhwc::<16, 32>(
+            b,
+            160 * 160,
+            &self.m1_2.pw_w,
+            &self.m1_2.pw_b,
+            Identity,
+            a,
+        );
         depthwise_conv3x3_nhwc::<32, 1, 1>(a, 160, 160, &self.m1_2.dw_w, &self.m1_2.dw_b, ReLU, b);
         // model2.conv1: 32->32 @ 160x160 (b -> a -> b)
-        pointwise_conv1x1_nhwc::<32, 32>(b, 160 * 160, &self.m2_1.pw_w, &self.m2_1.pw_b, Identity, a);
+        pointwise_conv1x1_nhwc::<32, 32>(
+            b,
+            160 * 160,
+            &self.m2_1.pw_w,
+            &self.m2_1.pw_b,
+            Identity,
+            a,
+        );
         depthwise_conv3x3_nhwc::<32, 1, 1>(a, 160, 160, &self.m2_1.dw_w, &self.m2_1.dw_b, ReLU, b);
         // model2.conv2: 32->64 @ 160x160 (b -> a -> b)
-        pointwise_conv1x1_nhwc::<32, 64>(b, 160 * 160, &self.m2_2.pw_w, &self.m2_2.pw_b, Identity, a);
+        pointwise_conv1x1_nhwc::<32, 64>(
+            b,
+            160 * 160,
+            &self.m2_2.pw_w,
+            &self.m2_2.pw_b,
+            Identity,
+            a,
+        );
         depthwise_conv3x3_nhwc::<64, 1, 1>(a, 160, 160, &self.m2_2.dw_w, &self.m2_2.dw_b, ReLU, b);
 
         // MaxPool 160x160x64 -> 80x80x64 (b -> a)
@@ -581,7 +616,14 @@ impl YuNetModel {
 
             // cls (1ch, Sigmoid)
             let h_cls = &self.cls[lvl];
-            pointwise_conv1x1_nhwc::<64, 1>(feat, npix, &h_cls.pw_w, &h_cls.pw_b, Identity, head_tmp);
+            pointwise_conv1x1_nhwc::<64, 1>(
+                feat,
+                npix,
+                &h_cls.pw_w,
+                &h_cls.pw_b,
+                Identity,
+                head_tmp,
+            );
             depthwise_conv3x3_small_nhwc::<1>(
                 head_tmp,
                 fw,
@@ -594,7 +636,14 @@ impl YuNetModel {
 
             // obj (1ch, Sigmoid)
             let h_obj = &self.obj[lvl];
-            pointwise_conv1x1_nhwc::<64, 1>(feat, npix, &h_obj.pw_w, &h_obj.pw_b, Identity, head_tmp);
+            pointwise_conv1x1_nhwc::<64, 1>(
+                feat,
+                npix,
+                &h_obj.pw_w,
+                &h_obj.pw_b,
+                Identity,
+                head_tmp,
+            );
             depthwise_conv3x3_small_nhwc::<1>(
                 head_tmp,
                 fw,
@@ -825,7 +874,15 @@ macro_rules! define_yunet_prep {
     };
 }
 
-define_yunet_prep!(prep4, f32x4, i32x4, F32x4Convert, 4, 12, [0.0, 1.0, 2.0, 3.0]);
+define_yunet_prep!(
+    prep4,
+    f32x4,
+    i32x4,
+    F32x4Convert,
+    4,
+    12,
+    [0.0, 1.0, 2.0, 3.0]
+);
 #[cfg(target_arch = "x86_64")]
 define_yunet_prep!(
     prep8,
@@ -925,8 +982,8 @@ fn preprocess_yunet_impl(
         let row0 = &pixels[y0 * src_stride..y0 * src_stride + packed];
         let row1 = &pixels[y1 * src_stride..y1 * src_stride + packed];
         let out_y = dst_y + pad_top;
-        let dst_row =
-            &mut dst_640x640x3[out_y * DST_ROW + pad_left * 3..out_y * DST_ROW + (pad_left + resized_w) * 3];
+        let dst_row = &mut dst_640x640x3
+            [out_y * DST_ROW + pad_left * 3..out_y * DST_ROW + (pad_left + resized_w) * 3];
         <Token as sealed_prep::YuNetPrepTier>::preprocess_bgr_row(
             token, row0, row1, bpp, is_bgra, max_x, resized_w, x_ratio, fy, dst_row,
         );
@@ -1105,8 +1162,7 @@ impl YuNetMicroDetector {
         if image.width == 0 || image.height == 0 {
             return Vec::new();
         }
-        let (pad_left, pad_top, ratio) =
-            preprocess_image_yunet_640_nhwc(image, &mut self.nhwc_buf);
+        let (pad_left, pad_top, ratio) = preprocess_image_yunet_640_nhwc(image, &mut self.nhwc_buf);
         self.model
             .forward_nhwc(&self.nhwc_buf, &mut self.ws, &mut self.outputs);
 

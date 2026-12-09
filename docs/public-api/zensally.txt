@@ -6,24 +6,25 @@
 # impls omitted; re-export duplicates annotated `[also: path]`.
 # DO NOT EDIT BY HAND — commit regenerated changes with the code.
 #
-# files: zensally.txt 344 lines (supported surface) | zensally.features.txt 25 added (features: serde,std,zenlayout,zenpixels) | zensally.internal.txt 18 lines (18 hidden + 0 excluded-feature)
+# files: zensally.txt 351 lines (supported surface) | zensally.features.txt 25 added (features: serde,std,zenlayout,zenpixels) | zensally.internal.txt 18 lines (18 hidden + 0 excluded-feature)
 # arch-unique surface: aarch64 4 | x86_64 4
 
 ## summary
 #
 #   pub modules                                 8
-#   pub types (struct/enum/trait/alias)        41
+#   pub types (struct/enum/trait/alias)        42
 #   pub consts/statics                          8
 #   free functions                             16
 #   inherent methods                           72
 #   struct fields                             149
-#   enum variants                              24
-#   trait roster entries (type × trait)        96
-#   auto-trait-complete types                  31
+#   enum variants                              28
+#   re-exports                                  1
+#   trait roster entries (type × trait)       102
+#   auto-trait-complete types                  32
 #   auto-trait exceptions                       2
 #
 # per-module pub lines:
-#   (root)                           95
+#   (root)                          101
 #   decode                            2
 #   metadata                         82
 #   nms                               9
@@ -31,9 +32,10 @@
 #   sat_crop                         87
 #   stream_prep                      22
 
-## items (312 lines)
+## items (318 lines)
 
 pub mod zensally
+pub use ErrorAt
 pub mod crop
 pub mod decode
 pub fn decode::decode_microsalnet(&[f32], u32, u32) -> SaliencyMap
@@ -64,9 +66,9 @@ pub fn metadata::CropMetadata::compute_crops(&self, u32, u32, &[((u32, u32), sat
 pub fn metadata::CropMetadata::from_crop_inputs(&sat_crop::CropInputSources<'_>, usize, usize, &sat_crop::TargetToSrc, f32, core::option::Option<&str>) -> Self
 pub fn metadata::CropMetadata::into_compact(self, u16, u16) -> Self
 pub fn metadata::CropMetadata::into_compact_32x24(self) -> Self
-pub fn metadata::CropMetadata::from_cbor(&[u8]) -> core::result::Result<Self, metadata::MetadataError>
+pub fn metadata::CropMetadata::from_cbor(&[u8]) -> core::result::Result<Self, whereat::at::At<metadata::MetadataError>>
 pub fn metadata::CropMetadata::to_cbor(&self) -> alloc::vec::Vec<u8>
-pub fn metadata::CropMetadata::from_json(&str) -> core::result::Result<Self, metadata::MetadataError>
+pub fn metadata::CropMetadata::from_json(&str) -> core::result::Result<Self, whereat::at::At<metadata::MetadataError>>
 pub fn metadata::CropMetadata::to_json(&self) -> alloc::string::String
 pub metadata::CuePlane::data: alloc::vec::Vec<u8>
 pub metadata::CuePlane::height: u16
@@ -92,7 +94,7 @@ pub const metadata::CROP_METADATA_VERSION: u32
 pub const metadata::DEFAULT_SOLVER_GRID_H: usize
 pub const metadata::DEFAULT_SOLVER_GRID_W: usize
 pub const metadata::DEFAULT_SUBJECT_THRESHOLD: f32
-pub fn metadata::base64_decode(&str) -> core::result::Result<alloc::vec::Vec<u8>, metadata::MetadataError>
+pub fn metadata::base64_decode(&str) -> core::result::Result<alloc::vec::Vec<u8>, whereat::at::At<metadata::MetadataError>>
 pub fn metadata::base64_encode(&[u8]) -> alloc::string::String
 pub mod nms
 pub struct nms::RawDetection
@@ -182,7 +184,7 @@ pub sat_crop::IntegralChannels::horizon_profile: core::option::Option<&'a [f32]>
 pub sat_crop::IntegralChannels::landmark_weights: core::option::Option<&'a [f32]>
 pub sat_crop::IntegralChannels::matte: core::option::Option<&'a [f32]>
 pub sat_crop::IntegralChannels::saliency: core::option::Option<&'a [f32]>
-pub struct sat_crop::SatCropConfig
+#[non_exhaustive] pub struct sat_crop::SatCropConfig
 pub sat_crop::SatCropConfig::area_weight: f32
 pub sat_crop::SatCropConfig::band: usize
 pub sat_crop::SatCropConfig::cut_weight: f32
@@ -201,7 +203,7 @@ pub sat_crop::TargetToSrc::y: sat_crop::AxisMap
 pub fn sat_crop::TargetToSrc::for_mode(u32, u32, u32, u32, preprocess::ResizeMode, preprocess::LetterboxInfo) -> Self
 pub fn sat_crop::TargetToSrc::letterbox(u32, u32, u32, u32, preprocess::LetterboxInfo) -> Self
 pub fn sat_crop::TargetToSrc::stretch(u32, u32, u32, u32) -> Self
-pub struct sat_crop::TileConfig
+#[non_exhaustive] pub struct sat_crop::TileConfig
 pub sat_crop::TileConfig::face_threshold: f32
 pub sat_crop::TileConfig::head_frac: f32
 pub sat_crop::TileConfig::max_area_frac: f32
@@ -234,12 +236,17 @@ pub fn stream_prep::fold_jpeg_dct_ac_energy(&[f32], usize, usize, &mut [f32])
 pub fn stream_prep::fold_jpeg_dct_blocks(&stream_prep::JpegDctBlocks<'_>, usize, usize, f32, &mut [f32])
 pub fn stream_prep::prep_scratch_len(usize, usize, usize) -> usize
 pub fn stream_prep::preprocess_nhwc_strided(&[u8], u32, u32, usize, PixelFormat, &preprocess::PreprocessConfig, &mut stream_prep::PrepOutputs<'_>) -> preprocess::LetterboxInfo
+#[non_exhaustive] pub enum ImageRefError
+pub ImageRefError::BufferTooSmall
+pub ImageRefError::StrideTooSmall
+pub ImageRefError::UnsupportedChannelLayout
+pub ImageRefError::UnsupportedChannelType
 pub enum PixelFormat
 pub PixelFormat::Bgra
 pub PixelFormat::Rgb
 pub PixelFormat::Rgba
 pub fn PixelFormat::bytes_per_pixel(self) -> usize
-pub enum SubjectKind [also: metadata]
+#[non_exhaustive] pub enum SubjectKind [also: metadata]
 pub SubjectKind::Custom(alloc::string::String)
 pub SubjectKind::Face
 pub SubjectKind::FocalPoint
@@ -270,9 +277,9 @@ pub fn metadata::CropMetadata::compute_crops(&self, u32, u32, &[((u32, u32), sat
 pub fn metadata::CropMetadata::from_crop_inputs(&sat_crop::CropInputSources<'_>, usize, usize, &sat_crop::TargetToSrc, f32, core::option::Option<&str>) -> Self
 pub fn metadata::CropMetadata::into_compact(self, u16, u16) -> Self
 pub fn metadata::CropMetadata::into_compact_32x24(self) -> Self
-pub fn metadata::CropMetadata::from_cbor(&[u8]) -> core::result::Result<Self, metadata::MetadataError>
+pub fn metadata::CropMetadata::from_cbor(&[u8]) -> core::result::Result<Self, whereat::at::At<metadata::MetadataError>>
 pub fn metadata::CropMetadata::to_cbor(&self) -> alloc::vec::Vec<u8>
-pub fn metadata::CropMetadata::from_json(&str) -> core::result::Result<Self, metadata::MetadataError>
+pub fn metadata::CropMetadata::from_json(&str) -> core::result::Result<Self, whereat::at::At<metadata::MetadataError>>
 pub fn metadata::CropMetadata::to_json(&self) -> alloc::string::String
 pub struct CropRect
 pub CropRect::h: u32
@@ -304,8 +311,8 @@ pub ImageRef::height: u32
 pub ImageRef::pixels: &'a [u8]
 pub ImageRef::stride: usize
 pub ImageRef::width: u32
-pub fn ImageRef<'a>::new(&'a [u8], u32, u32, PixelFormat) -> core::result::Result<Self, &'static str>
-pub fn ImageRef<'a>::new_strided(&'a [u8], u32, u32, usize, PixelFormat) -> core::result::Result<Self, &'static str>
+pub fn ImageRef<'a>::new(&'a [u8], u32, u32, PixelFormat) -> core::result::Result<Self, whereat::at::At<ImageRefError>>
+pub fn ImageRef<'a>::new_strided(&'a [u8], u32, u32, usize, PixelFormat) -> core::result::Result<Self, whereat::at::At<ImageRefError>>
 pub struct JpegDctBlocks<'a> [also: stream_prep]
 pub JpegDctBlocks::blocks_high: usize
 pub JpegDctBlocks::blocks_wide: usize
@@ -313,7 +320,7 @@ pub JpegDctBlocks::coeffs: &'a [i16]
 pub JpegDctBlocks::quant_table: core::option::Option<&'a [u16; 64]>
 pub fn stream_prep::JpegDctBlocks<'a>::new(&'a [i16], usize, usize) -> core::result::Result<Self, &'static str>
 pub fn stream_prep::JpegDctBlocks<'a>::with_quant_table(self, &'a [u16; 64]) -> Self
-pub struct MetadataError [also: metadata]
+#[non_exhaustive] pub struct MetadataError [also: metadata]
 pub fn metadata::MetadataError::message(&self) -> &str
 pub struct SaliencyMap
 pub SaliencyMap::data: alloc::vec::Vec<f32>
@@ -346,13 +353,14 @@ pub fn FaceDetector::detect(&mut self, &ImageRef<'_>) -> alloc::vec::Vec<FaceRec
 pub trait SaliencyDetector
 pub fn SaliencyDetector::saliency_map(&mut self, &ImageRef<'_>) -> SaliencyMap
 
-## trait impls (29 types)
+## trait impls (30 types)
 
 CropRect: Clone, Copy, Debug, Eq, PartialEq
 DetectionSummary: Clone, Debug
 FaceRect: Clone, Debug, PartialEq
 FocusRegion: Clone, Debug
 ImageRef<'a>: Clone, Copy, Debug
+ImageRefError: Clone, Debug, Display, Eq, Error, PartialEq
 PixelFormat: Clone, Copy, Debug, Eq, PartialEq
 SmartCropResult: Clone, Debug
 WhitespaceCropResult: Clone, Debug
@@ -380,7 +388,7 @@ stream_prep::JpegDctBlocks<'a>: Clone, Copy, Debug
 
 ## auto traits
 
-31 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
+32 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
 stream_prep::PrepOutputs<'a>: !UnwindSafe
 stream_prep::StreamingPrepSink<'a>: !UnwindSafe
 ## arch shapes (2 shapes: 2 on every recorded arch, 0 arch-unique)

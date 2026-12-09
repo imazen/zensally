@@ -1,0 +1,69 @@
+# zensally-micro public API — doc(hidden) items and excluded-feature surface
+# excluded features: (none)
+# (regenerated on every `cargo test` by zenutils-apidoc; ZEN_API_DOC=check verifies, =off skips).
+# Encodings: crate-name prefix stripped; auto traits collapse to a
+# count + exceptions; trait impls collapse to one roster line per
+# type (method signatures live at the trait definition); blanket
+# impls omitted; re-export duplicates annotated `[also: path]`.
+# DO NOT EDIT BY HAND — commit regenerated changes with the code.
+
+## summary
+#
+#   pub modules                                 1
+#   pub types (struct/enum/trait/alias)         4
+#   pub consts/statics                          4
+#   inherent methods                           16
+#   enum variants                               2
+#   trait roster entries (type × trait)        19
+#   auto-trait-complete types                   4
+#
+# per-module pub lines:
+#   (root)                            5
+#   error                             1
+#   swiftformer                      20
+#   w24                               1
+
+## items (27 lines)
+
+pub const fn swiftformer::SwiftFormerKind::dims(self) -> [usize; 4]
+pub const fn swiftformer::SwiftFormerKind::dims_pad(self) -> [usize; 4]
+pub const fn swiftformer::SwiftFormerKind::layers(self) -> [usize; 4]
+pub const fn swiftformer::SwiftFormerModel::kind(&self) -> swiftformer::SwiftFormerKind
+pub enum swiftformer::SwiftFormerKind
+pub fn error::MicroError::assert_fields_are_eq(&self)
+pub fn swiftformer::SwiftFormerError::assert_fields_are_eq(&self)
+pub fn swiftformer::SwiftFormerError::clone(&self) -> Self
+pub fn swiftformer::SwiftFormerError::eq(&self, &Self) -> bool
+pub fn swiftformer::SwiftFormerError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn swiftformer::SwiftFormerKind::clone(&self) -> Self
+pub fn swiftformer::SwiftFormerKind::eq(&self, &Self) -> bool
+pub fn swiftformer::SwiftFormerKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn swiftformer::SwiftFormerModel::clone(&self) -> Self
+pub fn swiftformer::SwiftFormerModel::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn swiftformer::SwiftFormerModel::forward_nchw(&self, &[f32], &mut swiftformer::SwiftFormerWorkspace) -> [f32; 3]
+pub fn swiftformer::SwiftFormerModel::from_onnx_bytes(&[u8]) -> core::result::Result<Self, swiftformer::SwiftFormerError>
+pub fn swiftformer::SwiftFormerWorkspace::byte_footprint(&self) -> usize
+pub fn swiftformer::SwiftFormerWorkspace::default() -> Self
+pub fn swiftformer::SwiftFormerWorkspace::new() -> Self
+pub fn w24::Op::assert_fields_are_eq(&self)
+pub mod swiftformer
+pub struct swiftformer::SwiftFormerError(pub alloc::string::String)
+pub struct swiftformer::SwiftFormerModel
+pub struct swiftformer::SwiftFormerWorkspace
+pub swiftformer::SwiftFormerKind::S
+pub swiftformer::SwiftFormerKind::Xs
+
+## trait impls (8 types)
+
+arena::BufId: TrivialClone
+arena::StorageMode: TrivialClone
+kernels::Activation: TrivialClone
+swiftformer::SwiftFormerError: Clone, Debug, Display, Eq, Error, PartialEq
+swiftformer::SwiftFormerKind: Clone, Copy, Debug, Eq, PartialEq, TrivialClone
+swiftformer::SwiftFormerModel: Clone, Debug
+swiftformer::SwiftFormerWorkspace: Default
+w24::Op: TrivialClone
+
+## auto traits
+
+4 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe

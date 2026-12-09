@@ -40,7 +40,10 @@ fn crop_analyzer_v2_end_to_end_and_metadata_roundtrip() {
     }
 
     let meta = analyzer.extract_metadata(&img, &[]);
-    assert!(!meta.subjects.is_empty(), "portrait should contain a face subject");
+    assert!(
+        !meta.subjects.is_empty(),
+        "portrait should contain a face subject"
+    );
     let cbor = meta.to_cbor();
     let decoded = CropMetadata::from_cbor(&cbor).expect("valid CBOR");
     assert_eq!(decoded, meta);

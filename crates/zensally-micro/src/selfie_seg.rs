@@ -246,7 +246,12 @@ fn load_ir5_block(
             exp_c,
             se_mid,
         )?,
-        pw2: load_pw(inits, &alloc::format!("{blk}.sub_block.conv3"), exp_c, out_c)?,
+        pw2: load_pw(
+            inits,
+            &alloc::format!("{blk}.sub_block.conv3"),
+            exp_c,
+            out_c,
+        )?,
     })
 }
 
@@ -445,17 +450,17 @@ impl SelfieSegModel {
             &self.c6.se.fc2_b,
             c,
         );
-        pointwise_conv1x1_nhwc::<96, 32>(
-            c,
-            16 * 16,
-            &self.c6.pw2.w,
-            &self.c6.pw2.b,
-            Identity,
-            r1,
-        );
+        pointwise_conv1x1_nhwc::<96, 32>(c, 16 * 16, &self.c6.pw2.w, &self.c6.pw2.b, Identity, r1);
 
         // block1 (32->128->32, SE 32, res r1 -> r2)
-        pointwise_conv1x1_nhwc::<32, 128>(r1, 16 * 16, &self.b1.pw1.w, &self.b1.pw1.b, HardSwish, a);
+        pointwise_conv1x1_nhwc::<32, 128>(
+            r1,
+            16 * 16,
+            &self.b1.pw1.w,
+            &self.b1.pw1.b,
+            HardSwish,
+            a,
+        );
         depthwise_conv5x5_nhwc::<128, 1, 2>(a, 16, 16, &self.b1.dw.w, &self.b1.dw.b, HardSwish, b);
         se_gate_nhwc::<128, 32>(
             b,
@@ -478,7 +483,14 @@ impl SelfieSegModel {
         );
 
         // block2 (32->128->32, SE 32, res r2 -> r1)
-        pointwise_conv1x1_nhwc::<32, 128>(r2, 16 * 16, &self.b2.pw1.w, &self.b2.pw1.b, HardSwish, a);
+        pointwise_conv1x1_nhwc::<32, 128>(
+            r2,
+            16 * 16,
+            &self.b2.pw1.w,
+            &self.b2.pw1.b,
+            HardSwish,
+            a,
+        );
         depthwise_conv5x5_nhwc::<128, 1, 2>(a, 16, 16, &self.b2.dw.w, &self.b2.dw.b, HardSwish, b);
         se_gate_nhwc::<128, 32>(
             b,
@@ -721,8 +733,7 @@ impl SelfieSegMicro {
     /// (for example the downsampled buffer already prepared for `W24MicroModel`),
     /// writing the `256×256` alpha matte in `[0, 1]` into `out_256x256`.
     pub fn forward_from_nhwc_256_into(&mut self, nhwc_256: &[f32], out_256x256: &mut [f32]) {
-        self.model
-            .forward_nhwc(nhwc_256, &mut self.ws, out_256x256);
+        self.model.forward_nhwc(nhwc_256, &mut self.ws, out_256x256);
     }
 }
 

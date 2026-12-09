@@ -23,7 +23,7 @@
 pub mod bridge
 pub fn bridge::build_smart_crop_input(AnalysisOutput, &[FocusRegion]) -> zenlayout::smart_crop::SmartCropInput
 pub fn bridge::build_smart_crop_input_raw(alloc::vec::Vec<FaceRect>, core::option::Option<SaliencyMap>, &[FocusRegion]) -> zenlayout::smart_crop::SmartCropInput
-pub fn ImageRef<'a>::from_pixel_slice<P>(zenpixels::buffer::PixelSlice<'a, P>) -> core::result::Result<Self, &'static str>
+pub fn ImageRef<'a>::from_pixel_slice<P>(zenpixels::buffer::PixelSlice<'a, P>) -> core::result::Result<Self, whereat::at::At<ImageRefError>>
 
 ## trait impls (21 types)
 

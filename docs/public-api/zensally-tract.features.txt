@@ -10,35 +10,32 @@
 ## summary
 #
 #   pub modules                                 6
-#   pub types (struct/enum/trait/alias)        22
-#   inherent methods                           34
+#   pub types (struct/enum/trait/alias)        20
+#   inherent methods                           24
 #   struct fields                              12
-#   re-exports                                  2
+#   re-exports                                  4
 #   trait roster entries (type × trait)        16
 #   auto-trait-complete types                   4
-#   auto-trait exceptions                       8
+#   auto-trait exceptions                       7
 #
 # per-module pub lines:
 #   (root)                           28
-#   analyzer                         17
+#   analyzer                          7
 #   mediapipe                         9
 #   microsalnet                       6
 #   selfie_seg                        3
 #   u2netp                            3
 #   yunet                            10
 
-## items (66 lines)
+## items (57 lines)
 
+pub use CropAnalyzerV2
 pub use MicroCropAnalyzer
 pub mod analyzer
+pub use analyzer::CropAnalyzerV2
 pub use analyzer::MicroCropAnalyzer
 pub fn analyzer::ContentAnalyzer::analyze(&mut self, &zensally::ImageRef<'_>) -> zensally::AnalysisOutput
 pub fn analyzer::ContentAnalyzer::new() -> core::result::Result<Self, anyhow::Error>
-pub fn analyzer::CropAnalyzerV2::build_integral_map(&mut self, &zensally::ImageRef<'_>, &[zensally::FocusRegion]) -> (zensally::sat_crop::DualIntegralMap, zensally::sat_crop::TargetToSrc)
-pub fn analyzer::CropAnalyzerV2::compute_crop(&mut self, &zensally::ImageRef<'_>, (u32, u32), zensally::sat_crop::SatCropMode, &[zensally::FocusRegion]) -> core::option::Option<zensally::CropRect>
-pub fn analyzer::CropAnalyzerV2::compute_crops(&mut self, &zensally::ImageRef<'_>, &[((u32, u32), zensally::sat_crop::SatCropMode)], &[zensally::FocusRegion]) -> alloc::vec::Vec<core::option::Option<zensally::CropRect>>
-pub fn analyzer::CropAnalyzerV2::extract_metadata(&mut self, &zensally::ImageRef<'_>, &[zensally::FocusRegion]) -> zensally::metadata::CropMetadata
-pub fn analyzer::CropAnalyzerV2::new() -> core::result::Result<Self, anyhow::Error>
 pub mod mediapipe
 pub mediapipe::MediaPipeBlazeFaceConfig::min_confidence: f32
 pub mediapipe::MediaPipeBlazeFaceConfig::nms_iou_threshold: f32
@@ -67,12 +64,6 @@ pub fn BlazeFaceDetector::with_config(BlazeFaceConfig) -> core::result::Result<S
 pub struct ContentAnalyzer [also: analyzer]
 pub fn analyzer::ContentAnalyzer::analyze(&mut self, &zensally::ImageRef<'_>) -> zensally::AnalysisOutput
 pub fn analyzer::ContentAnalyzer::new() -> core::result::Result<Self, anyhow::Error>
-pub struct CropAnalyzerV2 [also: analyzer]
-pub fn analyzer::CropAnalyzerV2::build_integral_map(&mut self, &zensally::ImageRef<'_>, &[zensally::FocusRegion]) -> (zensally::sat_crop::DualIntegralMap, zensally::sat_crop::TargetToSrc)
-pub fn analyzer::CropAnalyzerV2::compute_crop(&mut self, &zensally::ImageRef<'_>, (u32, u32), zensally::sat_crop::SatCropMode, &[zensally::FocusRegion]) -> core::option::Option<zensally::CropRect>
-pub fn analyzer::CropAnalyzerV2::compute_crops(&mut self, &zensally::ImageRef<'_>, &[((u32, u32), zensally::sat_crop::SatCropMode)], &[zensally::FocusRegion]) -> alloc::vec::Vec<core::option::Option<zensally::CropRect>>
-pub fn analyzer::CropAnalyzerV2::extract_metadata(&mut self, &zensally::ImageRef<'_>, &[zensally::FocusRegion]) -> zensally::metadata::CropMetadata
-pub fn analyzer::CropAnalyzerV2::new() -> core::result::Result<Self, anyhow::Error>
 pub struct MediaPipeBlazeFaceConfig [also: mediapipe]
 pub MediaPipeBlazeFaceConfig::min_confidence: f32
 pub MediaPipeBlazeFaceConfig::nms_iou_threshold: f32
@@ -114,7 +105,6 @@ yunet::YuNetDetector: zensally::FaceDetector
 4 types implement all of: Freeze, RefUnwindSafe, Send, Sync, Unpin, UnwindSafe
 BlazeFaceDetector: !RefUnwindSafe !UnwindSafe
 analyzer::ContentAnalyzer: !RefUnwindSafe !UnwindSafe
-analyzer::CropAnalyzerV2: !RefUnwindSafe !UnwindSafe
 mediapipe::MediaPipeBlazeFaceDetector: !RefUnwindSafe !UnwindSafe
 microsalnet::MicroSalNet: !RefUnwindSafe !UnwindSafe
 selfie_seg::SelfieSeg: !RefUnwindSafe !UnwindSafe

@@ -603,10 +603,8 @@ macro_rules! define_nhwc_kernels {
                             let vnf = V::<T>::from_slice_t(token, &low[pnf + o..]);
                             let vfn = V::<T>::from_slice_t(token, &low[pfn + o..]);
                             let vff = V::<T>::from_slice_t(token, &low[pff + o..]);
-                            let v = vnn.mul_add_relaxed(
-                                w9,
-                                (vnf + vfn).mul_add_relaxed(w3, vff * w1),
-                            );
+                            let v =
+                                vnn.mul_add_relaxed(w9, (vnf + vfn).mul_add_relaxed(w3, vff * w1));
                             let dst: &mut [f32; W] =
                                 (&mut out[ob + o..ob + o + W]).try_into().unwrap();
                             v.store(dst);
@@ -1895,12 +1893,7 @@ pub(crate) fn depthwise_conv5x5_nhwc<const C: usize, const STRIDE: usize, const 
 
 /// MaxPool 2x2 stride-2 pad-0, NHWC (`w` and `h` even, `C` multiple of 8).
 #[allow(dead_code)]
-pub(crate) fn maxpool2x2_s2_nhwc<const C: usize>(
-    inp: &[f32],
-    w: usize,
-    h: usize,
-    out: &mut [f32],
-) {
+pub(crate) fn maxpool2x2_s2_nhwc<const C: usize>(inp: &[f32], w: usize, h: usize, out: &mut [f32]) {
     assert!(C.is_multiple_of(8) && w.is_multiple_of(2) && h.is_multiple_of(2));
     assert!(inp.len() >= w * h * C && out.len() >= (w / 2) * (h / 2) * C);
     attuned!(

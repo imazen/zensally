@@ -35,8 +35,7 @@ impl<'a> OnnxInitializers<'a> {
                     graph_bytes = Some(read_len_delimited(bytes, &mut pos)?);
                 }
                 _ => {
-                    skip_field(bytes, &mut pos, wire_type)
-                        .ok_or("invalid ModelProto field")?;
+                    skip_field(bytes, &mut pos, wire_type).ok_or("invalid ModelProto field")?;
                 }
             }
         }
@@ -57,8 +56,7 @@ impl<'a> OnnxInitializers<'a> {
                     }
                 }
                 _ => {
-                    skip_field(graph, &mut gpos, wire_type)
-                        .ok_or("invalid GraphProto field")?;
+                    skip_field(graph, &mut gpos, wire_type).ok_or("invalid GraphProto field")?;
                 }
             }
         }
@@ -67,7 +65,11 @@ impl<'a> OnnxInitializers<'a> {
     }
 
     /// Borrow a float32 initializer and validate its exact shape.
-    pub(crate) fn get_shaped(&self, name: &str, expected_dims: &[usize]) -> Result<&[f32], &'static str> {
+    pub(crate) fn get_shaped(
+        &self,
+        name: &str,
+        expected_dims: &[usize],
+    ) -> Result<&[f32], &'static str> {
         let t = self.tensors.get(name).ok_or("missing ONNX initializer")?;
         if t.dims.as_slice() != expected_dims {
             return Err("unexpected ONNX initializer shape");
@@ -105,7 +107,8 @@ pub(crate) fn decompress_onnx_gz(gz: &[u8]) -> Result<Vec<u8>, &'static str> {
         return Err("truncated gzip model");
     }
     let len = gz.len();
-    let orig_size = u32::from_le_bytes([gz[len - 4], gz[len - 3], gz[len - 2], gz[len - 1]]) as usize;
+    let orig_size =
+        u32::from_le_bytes([gz[len - 4], gz[len - 3], gz[len - 2], gz[len - 1]]) as usize;
     let mut out = alloc::vec![0u8; orig_size];
     let outcome = zenflate::Decompressor::new()
         .gzip_decompress(gz, &mut out, enough::Unstoppable)

@@ -10,13 +10,24 @@ All notable changes to this project are documented here. The format follows
 
 None.
 
+### Added
+
+- `zensally-micro` is now self-contained and publishable (`#![no_std] + alloc`, `#![forbid(unsafe_code)]`, zero `tract-onnx` runtime dependency), bundling the three embedded v0.2 models (`microsalnet_v3ds_w24`, `yunet_2023mar`, `selfie_seg`) under `crates/zensally-micro/models/`:
+  - **Pure-Rust YuNet executor** (`YuNetModel`, `YuNetMicroDetector`, feature `yunet`): executes all 106 nodes in NHWC SIMD with 0 warm heap allocations and `worst_abs <= 1.07e-5` vs `tract-onnx` across all 134,400 prediction-head outputs on real photos.
+  - **Pure-Rust SelfieSeg executor** (`SelfieSegModel`, `SelfieSegMicro`, feature `selfie_seg`): executes all 136 nodes (including asymmetric TFLite SAME padding, 5×5 depthwise, HardSwish, 2× `half_pixel` bilinear resize, and guided SE decoder blocks) with 0 warm heap allocations and `mean_abs <= 5.28e-7` / `max_abs <= 3.00e-5` vs `tract-onnx`.
+  - **Tract-free `CropAnalyzerV2`** (feature `analyzer_v2`, default): runs the complete v0.2 pipeline (`stream_prep` → `W24MicroModel` + `SelfieSegMicro` + `YuNetMicroDetector` → `DualIntegralMap` / `CropMetadata`) directly in `zensally-micro` and re-exported by `zensally-tract`.
+  - **Cooperative cancellation, progress & memory budgeting**: `*_with_pulse` methods on `CropAnalyzerV2` and `MicroCropAnalyzer` accept `&dyn how_far::Pulse` with weighted stage reporting; `workspace_bytes()` reports reusable scratch RAM; unified `#[non_exhaustive] MicroError` wrapped in `whereat::At<MicroError>`.
+- `zensally`: true `#![cfg_attr(not(feature = "std"), no_std)]` (`no_std + alloc`) compilation across all modules and feature combinations, plus `#[non_exhaustive]` `ImageRefError`, `MetadataError`, `SubjectKind`, `SatCropConfig`, and `TileConfig`, with `whereat::At` error location tracking on `ImageRef` and `CropMetadata` decoding.
+
 ### Changed
 
-- Use native 128-bit (`f32x4` / `i32x4`) SIMD kernels on `NeonToken`, `Wasm128Token`, and `ScalarToken` across `zensally` (`preprocess`, `stream_prep`) and `zensally-micro` (`kernels`, `swiftformer`, `w24`), reserving `f32x8` for `x86_64` (`v3`/`v4`/`v4x`).
+- Use native 128-bit (`f32x4` / `i32x4`) SIMD kernels on `NeonToken`, `Wasm128Token`, and `ScalarToken` across `zensally` (`preprocess`, `stream_prep`) and `zensally-micro` (`kernels`, `swiftformer`, `w24`, `yunet`, `selfie_seg`), reserving `f32x8` for `x86_64` (`v3`/`v4`/`v4x`).
 - Migrate `zensally` and `zensally-micro` SIMD dispatch and math helpers to `#[attune]`, `magetypes` (`load_rgb_u8_t`, `min_fast`/`max_fast`/`to_i32_fast`, `scalar::{sqrt_f32, sqrt_f64, floor_f32}`), and `magemath` (`Powf` sRGB EOTF, `cbrtf`), using `archmage`/`magetypes` `0.9.33` and `magemath` `0.1.1`.
+- Regenerate README header/footer with Viridian spec plate, icon, supply chain summary, and zero-noise QA workflows (`codecov.yml`, `codeql.yml`, `scorecard.yml`).
 
 ### Fixed
 
+- `zensally-tract`: fix MediaPipe BlazeFace `generate_anchors` for merged stride-16 NHWC heads (six anchors per cell before advancing `x`), with unit test.
 - `zensally-micro`: declare the `zensally` path dependency directly with `default-features = false` instead of inheriting from `[workspace.dependencies]` so Cargo 1.91 MSRV parses the manifest; gate the multi-tier permutation assertion in `tier_parity_all_operators` to `x86_64` and `aarch64` (`>= 1` scalar permutation elsewhere, fixing `i686`).
 - CI: pass `CROSS_CONTAINER_OPTS: --security-opt seccomp=unconfined` to the `test-i686` cross job.
 

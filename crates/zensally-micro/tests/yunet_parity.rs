@@ -176,7 +176,9 @@ fn yunet_forward_matches_tract_all_12_heads() {
                 worst_rel = worst_rel.max(diff / (1.0 + b.abs()));
             }
         }
-        eprintln!("{path}: yunet vs tract (134,400 vals) worst_abs={worst_abs:e} worst_rel={worst_rel:e}");
+        eprintln!(
+            "{path}: yunet vs tract (134,400 vals) worst_abs={worst_abs:e} worst_rel={worst_rel:e}"
+        );
     }
 }
 
@@ -194,7 +196,11 @@ fn yunet_detects_faces_and_landmarks_on_real_photos() {
         "portrait.jpg should detect at least 1 face"
     );
     assert_eq!(faces.len(), with_kps.len());
-    assert!(faces[0].confidence > 0.7, "portrait face confidence={}", faces[0].confidence);
+    assert!(
+        faces[0].confidence > 0.7,
+        "portrait face confidence={}",
+        faces[0].confidence
+    );
     assert!(with_kps[0].landmarks.is_some());
 
     let (rgb_g, wg, hg) = load_rgb_image("test_data/saliency/group.jpg");
@@ -228,7 +234,10 @@ fn yunet_tier_parity() {
                 assert!((a - b).abs() <= 2e-5, "cls tier diff at {perm}: {a} vs {b}");
             }
             for (a, b) in cur.bbox[lvl].iter().zip(reference.bbox[lvl].iter()) {
-                assert!((a - b).abs() <= 2e-5, "bbox tier diff at {perm}: {a} vs {b}");
+                assert!(
+                    (a - b).abs() <= 2e-5,
+                    "bbox tier diff at {perm}: {a} vs {b}"
+                );
             }
         }
     });

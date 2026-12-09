@@ -192,7 +192,15 @@ macro_rules! define_w24_prep {
     };
 }
 
-define_w24_prep!(prep4, f32x4, i32x4, F32x4Convert, 4, 12, [0.0, 1.0, 2.0, 3.0]);
+define_w24_prep!(
+    prep4,
+    f32x4,
+    i32x4,
+    F32x4Convert,
+    4,
+    12,
+    [0.0, 1.0, 2.0, 3.0]
+);
 #[cfg(target_arch = "x86_64")]
 define_w24_prep!(
     prep8,
