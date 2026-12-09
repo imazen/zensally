@@ -672,7 +672,7 @@ impl DualIntegralMap {
             if sources.saliency.is_some() {
                 let mut support = alloc::vec![0.0f32; n];
                 for (v, &s) in support.iter_mut().zip(sal_sq.iter()) {
-                    *v = s.sqrt();
+                    *v = magetypes::scalar::sqrt_f32(s);
                 }
                 for f in &faces {
                     let (fw, fh) = (f.fx2 - f.fx1, f.fy2 - f.fy1);
@@ -1330,7 +1330,8 @@ pub fn solve_crop_sat(
         let ex2 = ex1 + ew;
         let ey2 = ey1 + eh;
         for f in map.faces.iter().chain(map.focus_boxes.iter()) {
-            let weight = f.confidence * ((f.fx2 - f.fx1) * (f.fy2 - f.fy1)).sqrt();
+            let weight =
+                f.confidence * magetypes::scalar::sqrt_f32((f.fx2 - f.fx1) * (f.fy2 - f.fy1));
             // Horizontal symmetry on the feature-core center — only for
             // crops *narrower than the head*: those center on the eyes
             // instead of drifting onto one cheek. A wide crop containing
