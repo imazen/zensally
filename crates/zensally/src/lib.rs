@@ -6,6 +6,10 @@ extern crate alloc;
 extern crate std;
 
 use alloc::{string::String, vec::Vec};
+use core::fmt;
+use whereat::{At, at};
+
+whereat::define_at_crate_info!();
 
 pub mod crop;
 pub mod decode;
@@ -18,6 +22,42 @@ pub mod stream_prep;
 
 pub use metadata::{CropMetadata, CuePlane, MetadataError, SubjectKind, SubjectRegion};
 pub use stream_prep::JpegDctBlocks;
+pub use whereat::At as ErrorAt;
+
+/// Error returned when constructing or converting an [`ImageRef`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ImageRefError {
+    /// Row stride is smaller than `width * format.bytes_per_pixel()`.
+    StrideTooSmall,
+    /// Pixel buffer does not cover `height` rows at the given stride.
+    BufferTooSmall,
+    /// Pixel slice channel type is not 8-bit (`U8`).
+    UnsupportedChannelType,
+    /// Pixel slice channel layout is not `Rgb`, `Rgba`/`Rgbx`, or `Bgra`/`Bgrx`.
+    UnsupportedChannelLayout,
+}
+
+impl fmt::Display for ImageRefError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::StrideTooSmall => {
+                f.write_str("row stride smaller than width * bytes_per_pixel")
+            }
+            Self::BufferTooSmall => {
+                f.write_str("pixel buffer too small for given dimensions and format")
+            }
+            Self::UnsupportedChannelType => {
+                f.write_str("ImageRef only supports 8-bit (U8) pixel slices")
+            }
+            Self::UnsupportedChannelLayout => {
+                f.write_str("ImageRef only supports Rgb, Rgba/Rgbx, or Bgra/Bgrx layouts")
+            }
+        }
+    }
+}
+
+impl core::error::Error for ImageRefError {}
 
 #[cfg(feature = "zenlayout")]
 pub mod bridge;
@@ -84,7 +124,7 @@ impl<'a> ImageRef<'a> {
         width: u32,
         height: u32,
         format: PixelFormat,
-    ) -> Result<Self, &'static str> {
+    ) -> Result<Self, At<ImageRefError>> {
         let stride = width as usize * format.bytes_per_pixel();
         Self::new_strided(pixels, width, height, stride, format)
     }
@@ -97,10 +137,10 @@ impl<'a> ImageRef<'a> {
         height: u32,
         stride: usize,
         format: PixelFormat,
-    ) -> Result<Self, &'static str> {
+    ) -> Result<Self, At<ImageRefError>> {
         let row_bytes = width as usize * format.bytes_per_pixel();
         if stride < row_bytes {
-            return Err("row stride smaller than width * bytes_per_pixel");
+            return Err(at!(ImageRefError::StrideTooSmall));
         }
         let expected = if height == 0 {
             0
@@ -108,7 +148,7 @@ impl<'a> ImageRef<'a> {
             (height as usize - 1) * stride + row_bytes
         };
         if pixels.len() < expected {
-            return Err("pixel buffer too small for given dimensions and format");
+            return Err(at!(ImageRefError::BufferTooSmall));
         }
         Ok(Self {
             pixels,
@@ -122,16 +162,18 @@ impl<'a> ImageRef<'a> {
     /// Convert any 8-bit RGB, RGBA/RGBX, or BGRA/BGRX [`zenpixels::PixelSlice`] into
     /// a zero-copy strided [`ImageRef`].
     #[cfg(feature = "zenpixels")]
-    pub fn from_pixel_slice<P>(slice: zenpixels::PixelSlice<'a, P>) -> Result<Self, &'static str> {
+    pub fn from_pixel_slice<P>(
+        slice: zenpixels::PixelSlice<'a, P>,
+    ) -> Result<Self, At<ImageRefError>> {
         let desc = slice.descriptor();
         if desc.channel_type() != zenpixels::ChannelType::U8 {
-            return Err("ImageRef only supports 8-bit (U8) pixel slices");
+            return Err(at!(ImageRefError::UnsupportedChannelType));
         }
         let format = match desc.layout() {
             zenpixels::ChannelLayout::Rgb => PixelFormat::Rgb,
             zenpixels::ChannelLayout::Rgba => PixelFormat::Rgba,
             zenpixels::ChannelLayout::Bgra => PixelFormat::Bgra,
-            _ => return Err("ImageRef only supports Rgb, Rgba/Rgbx, or Bgra/Bgrx layouts"),
+            _ => return Err(at!(ImageRefError::UnsupportedChannelLayout)),
         };
         Ok(Self {
             pixels: slice.as_strided_bytes(),
@@ -210,7 +252,7 @@ impl<'a> From<zenpixels::PixelSlice<'a, zenpixels::Bgrx>> for ImageRef<'a> {
 
 #[cfg(feature = "zenpixels")]
 impl<'a> TryFrom<zenpixels::PixelSlice<'a>> for ImageRef<'a> {
-    type Error = &'static str;
+    type Error = At<ImageRefError>;
 
     fn try_from(slice: zenpixels::PixelSlice<'a>) -> Result<Self, Self::Error> {
         Self::from_pixel_slice(slice)
@@ -219,16 +261,16 @@ impl<'a> TryFrom<zenpixels::PixelSlice<'a>> for ImageRef<'a> {
 
 #[cfg(feature = "zenpixels")]
 impl<'a> TryFrom<ImageRef<'a>> for zenpixels::PixelSlice<'a> {
-    type Error = zenpixels::BufferError;
+    type Error = At<zenpixels::BufferError>;
 
     fn try_from(image: ImageRef<'a>) -> Result<Self, Self::Error> {
+        use whereat::ResultAtExt;
         let desc = match image.format {
             PixelFormat::Rgb => zenpixels::PixelDescriptor::RGB8_SRGB,
             PixelFormat::Rgba => zenpixels::PixelDescriptor::RGBA8_SRGB,
             PixelFormat::Bgra => zenpixels::PixelDescriptor::BGRA8_SRGB,
         };
-        zenpixels::PixelSlice::new(image.pixels, image.width, image.height, image.stride, desc)
-            .map_err(|e| e.decompose().0)
+        zenpixels::PixelSlice::new(image.pixels, image.width, image.height, image.stride, desc).at()
     }
 }
 
@@ -351,6 +393,8 @@ pub struct WhitespaceCropResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "zenpixels")]
+    use alloc::vec;
 
     #[test]
     fn image_ref_new_and_strided_validation() {

@@ -54,6 +54,28 @@ impl Default for YuNetConfig {
     }
 }
 
+impl YuNetConfig {
+    /// Create a default configuration (`score_threshold = 0.5`, `nms_iou_threshold = 0.3`).
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Set the minimum face detection score threshold in `[0.0, 1.0]`.
+    #[must_use]
+    pub fn with_score_threshold(mut self, threshold: f32) -> Self {
+        self.score_threshold = threshold;
+        self
+    }
+
+    /// Set the NMS IoU suppression threshold in `[0.0, 1.0]`.
+    #[must_use]
+    pub fn with_nms_iou_threshold(mut self, iou: f32) -> Self {
+        self.nms_iou_threshold = iou;
+        self
+    }
+}
+
 /// Depthwise-separable conv block: `1x1 PW (Identity)` -> `3x3 DW (ReLU)`.
 struct PwDw {
     pw_w: Vec<f32>,

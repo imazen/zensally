@@ -1126,6 +1126,7 @@ pub const MIN_SCALE_STEP: f64 = 0.85;
 /// Tuning knobs for [`solve_crop_sat`]. All score terms are normalized by
 /// the map's total energy, so the defaults are unit-free.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SatCropConfig {
     /// Border strip width in cells for `rect_edge_cut_penalty` (default 1).
@@ -1524,6 +1525,7 @@ fn grid_rect_to_src(
 
 /// Knobs for [`find_distant_subject_tile`].
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct TileConfig {
     /// Minimum peak height (of `max(matte, body)`) to count as a subject
     /// (default 0.3).

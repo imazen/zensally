@@ -38,6 +38,7 @@ use alloc::string::{String, ToString};
 use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt;
+use whereat::{At, at};
 
 use crate::sat_crop::{
     CropInputSources, DualIntegralMap, FaceCellBox, FaceLandmarkInput, MATTE_GRADIENT_WEIGHT,
@@ -84,6 +85,7 @@ fn dequantize_u8(q: u8) -> f32 {
 /// `"text"`, `"focal_point"`, or any custom tag) so future detectors can add new
 /// classes without breaking existing parsers.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SubjectKind {
     /// Human face (`"face"`).
     Face,
@@ -1051,6 +1053,7 @@ impl CropMetadata {
 
 /// Error returned when decoding [`CropMetadata`] from CBOR or JSON.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct MetadataError {
     message: String,
 }
@@ -1074,8 +1077,7 @@ impl fmt::Display for MetadataError {
     }
 }
 
-#[cfg(feature = "std")]
-impl std::error::Error for MetadataError {}
+impl core::error::Error for MetadataError {}
 
 // ---------------------------------------------------------------------------
 // Standard Base64 (RFC 4648) for JSON & Serde
@@ -1116,7 +1118,11 @@ pub fn base64_encode(input: &[u8]) -> String {
 }
 
 /// Decode a standard or URL-safe Base64 string into bytes.
-pub fn base64_decode(input: &str) -> Result<Vec<u8>, MetadataError> {
+pub fn base64_decode(input: &str) -> Result<Vec<u8>, At<MetadataError>> {
+    base64_decode_inner(input).map_err(|e| at!(e))
+}
+
+fn base64_decode_inner(input: &str) -> Result<Vec<u8>, MetadataError> {
     let mut out = Vec::with_capacity(input.len() * 3 / 4);
     let mut buf = 0u32;
     let mut bits = 0u32;
@@ -1420,7 +1426,7 @@ impl<'a> CborReader<'a> {
                 let len = self.read_arg(ai)? as usize;
                 let s = core::str::from_utf8(self.read_exact(len)?)
                     .map_err(|_| MetadataError::new("invalid UTF-8 in base64 field"))?;
-                base64_decode(s)
+                base64_decode_inner(s)
             }
             4 => {
                 if ai == 31 {
@@ -1817,7 +1823,11 @@ impl CropMetadata {
     ///
     /// Ignores unknown fields of any CBOR major type for forward compatibility
     /// and accepts optional CBOR tags (such as tag `55799`).
-    pub fn from_cbor(bytes: &[u8]) -> Result<Self, MetadataError> {
+    pub fn from_cbor(bytes: &[u8]) -> Result<Self, At<MetadataError>> {
+        Self::from_cbor_inner(bytes).map_err(|e| at!(e))
+    }
+
+    fn from_cbor_inner(bytes: &[u8]) -> Result<Self, MetadataError> {
         let mut r = CborReader::new(bytes);
         let len_opt = r.read_map_header()?;
         let mut meta = Self::default();
@@ -2094,7 +2104,7 @@ impl<'a> JsonParser<'a> {
         let b = self.peek()?;
         if b == b'"' {
             let s = self.read_string()?;
-            base64_decode(&s)
+            base64_decode_inner(&s)
         } else if b == b'[' {
             self.pos += 1;
             let mut out = Vec::new();
@@ -2430,7 +2440,11 @@ impl CropMetadata {
     ///
     /// Ignores unknown fields for forward compatibility and accepts both Base64
     /// (`"q8_b64"`) and integer array (`"q8": [0..=255]`) representations for planes.
-    pub fn from_json(json: &str) -> Result<Self, MetadataError> {
+    pub fn from_json(json: &str) -> Result<Self, At<MetadataError>> {
+        Self::from_json_inner(json).map_err(|e| at!(e))
+    }
+
+    fn from_json_inner(json: &str) -> Result<Self, MetadataError> {
         let mut p = JsonParser::new(json);
         p.expect_char(b'{')?;
         let mut meta = Self::default();
@@ -2577,7 +2591,7 @@ mod serde_impls {
                     f.write_str("a base64 string, byte slice, or u8 sequence")
                 }
                 fn visit_str<E: de::Error>(self, v: &str) -> Result<Self::Value, E> {
-                    base64_decode(v)
+                    base64_decode_inner(v)
                         .map(BytesOrB64::Bytes)
                         .map_err(|e| E::custom(e.message()))
                 }

@@ -1706,6 +1706,7 @@ impl<'a> StreamingPrepSink<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloc::vec;
 
     fn lcg_pixels(w: usize, h: usize, stride: usize, bpp: usize) -> Vec<u8> {
         let mut s = 0x9e37_79b9u32;

@@ -3,7 +3,7 @@
 //! the warm zero-allocation gate and stride-8 feature extraction checks.
 #![allow(clippy::too_many_arguments)]
 
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, PoisonError};
 
 use archmage::testing::{CompileTimePolicy, for_each_token_permutation};
 use tract_onnx::prelude::*;
@@ -121,7 +121,7 @@ static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[test]
 fn w24_forward_matches_tract_on_real_images() {
-    let _serial = SERIAL.lock().unwrap();
+    let _serial = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
     let model = W24MicroModel::new().expect("model load");
     let mut ws = W24Workspace::new();
     let mut out = vec![0.0f32; 128 * 128];
@@ -160,7 +160,7 @@ fn w24_forward_matches_tract_on_real_images() {
 
 #[test]
 fn w24_tier_parity_on_real_image() {
-    let _serial = SERIAL.lock().unwrap();
+    let _serial = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
     let model = W24MicroModel::new().expect("model load");
     let input = load_input(TEST_IMAGES[0]);
     let mut ws = W24Workspace::new();
@@ -180,7 +180,7 @@ fn w24_tier_parity_on_real_image() {
 
 #[test]
 fn w24_stride8_features() {
-    let _serial = SERIAL.lock().unwrap();
+    let _serial = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
     let model = W24MicroModel::new().expect("model load");
     let input = load_input(TEST_IMAGES[0]);
     let mut ws = W24Workspace::new();
@@ -229,7 +229,7 @@ static COUNTING: alloc_count::Counting = alloc_count::Counting;
 #[test]
 fn w24_warm_forward_allocates_nothing() {
     use core::sync::atomic::Ordering;
-    let _serial = SERIAL.lock().unwrap();
+    let _serial = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
     let model = W24MicroModel::new().expect("model load");
     let input = load_input(TEST_IMAGES[0]);
     let mut ws = W24Workspace::new();

@@ -487,7 +487,7 @@ fn preprocess_nchw_row(
 #[cfg(test)]
 mod tests {
     use super::*;
-    extern crate alloc;
+    use alloc::vec;
 
     #[test]
     fn nchw_simd_matches_scalar_across_formats_strides_and_tails() {
