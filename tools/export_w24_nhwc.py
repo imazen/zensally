@@ -153,7 +153,7 @@ def main():
     parser.add_argument('--check', action='store_true')
     args = parser.parse_args()
     root = Path(__file__).resolve().parent.parent
-    gz = (root / 'crates/zensally-tract/models/microsalnet_v3ds_w24.onnx.gz').read_bytes()
+    gz = (root / 'crates/zensally-micro/models/microsalnet_v3ds_w24.onnx.gz').read_bytes()
     output = generate(gz)
     path = root / 'crates/zensally-micro/src/w24_plan.rs'
     if args.check:

@@ -12,9 +12,11 @@
 use alloc::vec;
 use alloc::vec::Vec;
 use archmage::prelude::*;
+use whereat::{At, at};
 use zensally::sat_crop::FaceLandmarkInput;
 use zensally::{FaceDetector, FaceRect, ImageRef, PixelFormat};
 
+use crate::error::MicroError;
 use crate::kernels::{
     self, Activation, conv3x3_s2_nhwc, depthwise_conv3x3_nhwc, depthwise_conv3x3_small_nhwc,
     maxpool2x2_s2_nhwc, nearest_upsample2x_add_nhwc, pointwise_conv1x1_nhwc,
@@ -30,19 +32,8 @@ pub const YUNET_INPUT_SIZE: usize = 640;
 const STRIDES: [usize; 3] = [8, 16, 32];
 const LEVEL_CELLS: [usize; 3] = [80 * 80, 40 * 40, 20 * 20];
 
-/// Load/validation failure for [`YuNetModel::new`].
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct YuNetError(pub &'static str);
-
-impl core::fmt::Display for YuNetError {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str(self.0)
-    }
-}
-
-#[cfg(feature = "std")]
-impl std::error::Error for YuNetError {}
+/// Load/validation error alias for [`YuNetModel::new`].
+pub type YuNetError = MicroError;
 
 /// Configuration for [`YuNetMicroDetector`].
 #[derive(Debug, Clone)]
@@ -207,20 +198,20 @@ fn load_pwdw(
     dw_b_name: &str,
     in_c: usize,
     out_c: usize,
-) -> Result<PwDw, YuNetError> {
+) -> Result<PwDw, At<MicroError>> {
     let pw_w_raw = inits
         .get_shaped(pw_w_name, &[out_c, in_c, 1, 1])
-        .map_err(YuNetError)?;
+        .map_err(|e| at!(MicroError::Model(e)))?;
     let pw_b = inits
         .get_shaped(pw_b_name, &[out_c])
-        .map_err(YuNetError)?
+        .map_err(|e| at!(MicroError::Model(e)))?
         .to_vec();
     let dw_w_raw = inits
         .get_shaped(dw_w_name, &[out_c, 1, 3, 3])
-        .map_err(YuNetError)?;
+        .map_err(|e| at!(MicroError::Model(e)))?;
     let dw_b = inits
         .get_shaped(dw_b_name, &[out_c])
-        .map_err(YuNetError)?
+        .map_err(|e| at!(MicroError::Model(e)))?
         .to_vec();
     Ok(PwDw {
         pw_w: kernels::pack_pointwise_w(&oi_to_io(pw_w_raw, in_c, out_c), in_c, out_c),
@@ -235,25 +226,25 @@ fn load_head(
     kind: &str,
     lvl: usize,
     out_c: usize,
-) -> Result<HeadBranch, YuNetError> {
+) -> Result<HeadBranch, At<MicroError>> {
     let pw_w_name = alloc::format!("bbox_head.multi_level_{kind}.{lvl}.conv1.weight");
     let pw_b_name = alloc::format!("bbox_head.multi_level_{kind}.{lvl}.conv1.bias");
     let dw_w_name = alloc::format!("bbox_head.multi_level_{kind}.{lvl}.conv2.weight");
     let dw_b_name = alloc::format!("bbox_head.multi_level_{kind}.{lvl}.conv2.bias");
     let pw_w_raw = inits
         .get_shaped(&pw_w_name, &[out_c, 64, 1, 1])
-        .map_err(YuNetError)?;
+        .map_err(|e| at!(MicroError::Model(e)))?;
     let pw_b = inits
         .get_shaped(&pw_b_name, &[out_c])
-        .map_err(YuNetError)?
+        .map_err(|e| at!(MicroError::Model(e)))?
         .to_vec();
     let dw_w = inits
         .get_shaped(&dw_w_name, &[out_c, 1, 3, 3])
-        .map_err(YuNetError)?
+        .map_err(|e| at!(MicroError::Model(e)))?
         .to_vec();
     let dw_b = inits
         .get_shaped(&dw_b_name, &[out_c])
-        .map_err(YuNetError)?
+        .map_err(|e| at!(MicroError::Model(e)))?
         .to_vec();
     Ok(HeadBranch {
         pw_w: kernels::pack_pointwise_w(&oi_to_io(pw_w_raw, 64, out_c), 64, out_c),
@@ -266,17 +257,22 @@ fn load_head(
 impl YuNetModel {
     /// Decompress the embedded YuNet 2023mar ONNX model and pack all weights
     /// into NHWC SIMD layouts.
-    pub fn new() -> Result<Self, YuNetError> {
-        let bytes = decompress_onnx_gz(MODEL_GZ).map_err(YuNetError)?;
+    pub fn new() -> Result<Self, At<MicroError>> {
+        let bytes = decompress_onnx_gz(MODEL_GZ).map_err(|e| at!(MicroError::Decompress(e)))?;
         Self::from_onnx_bytes(&bytes)
     }
 
     /// Load YuNet 2023mar from uncompressed ONNX bytes.
-    pub fn from_onnx_bytes(onnx_bytes: &[u8]) -> Result<Self, YuNetError> {
-        let inits = OnnxInitializers::parse(onnx_bytes).map_err(YuNetError)?;
+    pub fn from_onnx_bytes(onnx_bytes: &[u8]) -> Result<Self, At<MicroError>> {
+        let inits = OnnxInitializers::parse(onnx_bytes).map_err(|e| at!(MicroError::Model(e)))?;
 
-        let stem_w_raw = inits.get_shaped("420", &[16, 3, 3, 3]).map_err(YuNetError)?;
-        let stem_b = inits.get_shaped("421", &[16]).map_err(YuNetError)?.to_vec();
+        let stem_w_raw = inits
+            .get_shaped("420", &[16, 3, 3, 3])
+            .map_err(|e| at!(MicroError::Model(e)))?;
+        let stem_b = inits
+            .get_shaped("421", &[16])
+            .map_err(|e| at!(MicroError::Model(e)))?
+            .to_vec();
 
         let m0_2 = load_pwdw(
             &inits,
@@ -1057,12 +1053,12 @@ pub struct YuNetMicroDetector {
 
 impl YuNetMicroDetector {
     /// Create a new detector with default thresholds (`score=0.5`, `nms_iou=0.3`).
-    pub fn new() -> Result<Self, YuNetError> {
+    pub fn new() -> Result<Self, At<MicroError>> {
         Self::with_config(YuNetConfig::default())
     }
 
     /// Create a new detector with custom score/NMS thresholds.
-    pub fn with_config(config: YuNetConfig) -> Result<Self, YuNetError> {
+    pub fn with_config(config: YuNetConfig) -> Result<Self, At<MicroError>> {
         Ok(Self {
             model: YuNetModel::new()?,
             ws: YuNetWorkspace::new(),
@@ -1070,6 +1066,12 @@ impl YuNetMicroDetector {
             nhwc_buf: vec![0.0; YUNET_INPUT_SIZE * YUNET_INPUT_SIZE * 3],
             config,
         })
+    }
+
+    /// Reusable scratch and preprocessing buffer footprint in bytes.
+    #[must_use]
+    pub fn workspace_bytes(&self) -> usize {
+        self.ws.byte_footprint() + self.nhwc_buf.len() * 4 + 134_400 * 4
     }
 
     /// Update the detector configuration.

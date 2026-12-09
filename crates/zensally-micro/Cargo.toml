@@ -4,8 +4,17 @@ version = "0.2.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "SIMD-dispatched NHWC micro-neural-network inference for zensally"
-publish = false
+repository = "https://github.com/imazen/zensally"
+homepage = "https://github.com/imazen/zensally"
+description = "Pure-Rust SIMD micro-neural-network inference for zensally (MicroSalNet, YuNet, SelfieSeg)"
+readme = "../../README.crates.md"
+keywords = ["saliency", "face-detection", "smart-crop", "computer-vision", "no-std"]
+categories = ["multimedia::images", "computer-vision", "no-std"]
+exclude = [
+    "benches/",
+    "tests/",
+    "examples/",
+]
 
 [dependencies]
 zensally = { path = "../zensally", version = "0.2.0", default-features = false }
@@ -13,13 +22,15 @@ zensally = { path = "../zensally", version = "0.2.0", default-features = false }
 # feature permutation, including `--no-default-features` (no_std + alloc).
 archmage = { version = "0.9.33", default-features = false }
 magetypes = { version = "0.9.33", default-features = false, features = ["w512"] }
-# Optional: decompress the embedded microsalnet_v3ds_w24.onnx.gz at load.
+whereat = { version = "0.1.5", default-features = false }
+how-far = { version = "0.1.0" }
+# Optional: decompress embedded ONNX models at load.
 zenflate = { version = "0.4.1", default-features = false, optional = true }
 enough = { version = "0.4.5", default-features = false, optional = true }
 
 [features]
-default = ["std", "avx512", "w24", "yunet", "selfie_seg"]
-std = ["zensally/std", "archmage/std", "magetypes/std"]
+default = ["std", "avx512", "analyzer_v2"]
+std = ["zensally/std", "archmage/std", "magetypes/std", "whereat/std"]
 # AVX-512 entry tiers (v4x/v4); the kernels stay f32x8 everywhere.
 avx512 = ["magetypes/avx512"]
 # Fixed-graph MicroSalNet v3ds w24 executor (embedded weights via zenflate).
@@ -28,6 +39,8 @@ w24 = ["dep:zenflate", "dep:enough"]
 yunet = ["dep:zenflate", "dep:enough"]
 # Fixed-graph MediaPipe SelfieSeg person matte executor (embedded weights).
 selfie_seg = ["dep:zenflate", "dep:enough"]
+# Complete tract-free v0.2 crop pipeline (W24 + YuNet + SelfieSeg).
+analyzer_v2 = ["w24", "yunet", "selfie_seg"]
 
 [dev-dependencies]
 zenbench = "0.1.12"

@@ -557,7 +557,7 @@ fn draw_rect(rgb: &mut [u8], w: usize, r: &(u32, u32, u32, u32), col: [u8; 3]) {
 fn main() {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let repo = manifest.parent().unwrap().parent().unwrap();
-    let models_dir = repo.join("crates/zensally-tract/models");
+    let models_dir = repo.join("crates/zensally-micro/models");
     let test_data = repo.join("test_data");
     let out_dir = PathBuf::from(
         std::env::var("ZENSALLY_EVAL_OUT")

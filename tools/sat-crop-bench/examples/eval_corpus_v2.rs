@@ -1073,7 +1073,7 @@ fn main() {
         .unwrap()
         .parent()
         .unwrap()
-        .join("crates/zensally-tract/models");
+        .join("crates/zensally-micro/models");
 
     // (label, AspectRatio, zenlayout CropMode, SatCropMode)
     let configs: Vec<(String, AspectRatio, CropMode, SatCropMode)> = CELL_LABELS

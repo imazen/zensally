@@ -1,21 +1,24 @@
-//! `zensally-micro` — Phase 1 inference core for the zensally v0.2 rewrite.
+//! `zensally-micro` — pure-Rust SIMD micro-neural-network inference for `zensally`.
 //!
-//! Static NHWC (interleaved channels) micro-graph building blocks over
-//! `archmage` + `magetypes`, a pre-allocated ping-pong `ScratchArena`
-//! (zero heap allocations per warm forward pass), and a CenterNet-style
-//! 3x3 local-maximum peak decoder for the stride-8 multi-task head.
+//! Zero `tract-onnx`, zero C/C++ dependencies, `#![forbid(unsafe_code)]`,
+//! `#![no_std] + alloc` (`std` is a default feature), and zero heap allocations
+//! per warm forward pass:
 //!
-//! `#![forbid(unsafe_code)]`, `no_std + alloc` (`std` is a default feature).
-//!
-//! Channel counts that flow through vector kernels are multiples of 8
-//! (`8, 16, 24, 32, 48, 64, 72`): one `f32x8` is exactly one channel-vector,
-//! so depthwise taps are 9 contiguous FMAs with zero shuffles or gathers.
+//! - [`W24MicroModel`] & [`MicroCropAnalyzer`] (feature `w24`): MicroSalNet v3ds-w24
+//!   general saliency + `d3` semantic foreground matte (~3.3 ms AVX2, ~5.3 ms e2e).
+//! - [`YuNetModel`] & [`YuNetMicroDetector`] (feature `yunet`): YuNet 2023mar
+//!   face + 5-point facial landmark detector.
+//! - [`SelfieSegModel`] & [`SelfieSegMicro`] (feature `selfie_seg`): MediaPipe
+//!   Selfie Segmentation person matte.
+//! - [`CropAnalyzerV2`] (feature `analyzer_v2`, default): complete tract-free v0.2
+//!   pipeline combining fused `stream_prep`, `W24MicroModel`, `SelfieSegMicro`,
+//!   `YuNetMicroDetector`, and `DualIntegralMap` crop solving, with cooperative
+//!   cancellation and progress via [`how_far::Pulse`].
 
 #![no_std]
 #![forbid(unsafe_code)]
-// Same lint posture as zensr-micro: kernel signatures take shape as scalars
-// on purpose (constants visible at the call site); indexed loops over fixed
-// arrays are the pattern LLVM vectorises here.
+// Kernel signatures take shape as scalars on purpose (constants visible at the
+// call site); indexed loops over fixed arrays are the pattern LLVM vectorises.
 #![allow(clippy::too_many_arguments)]
 #![allow(clippy::needless_range_loop)]
 
@@ -23,10 +26,17 @@ extern crate alloc;
 #[cfg(feature = "std")]
 extern crate std;
 
+whereat::define_at_crate_info!();
+
+#[cfg(all(feature = "w24", feature = "yunet", feature = "selfie_seg"))]
+pub mod analyzer;
 pub mod arena;
+pub mod error;
 pub mod kernels;
 #[cfg(any(feature = "yunet", feature = "selfie_seg"))]
 mod onnx_lite;
+#[cfg(any(feature = "w24", feature = "selfie_seg"))]
+mod prep256;
 #[cfg(feature = "selfie_seg")]
 pub mod selfie_seg;
 #[doc(hidden)]
@@ -39,14 +49,20 @@ pub mod w24_plan;
 #[cfg(feature = "yunet")]
 pub mod yunet;
 
+#[cfg(all(feature = "w24", feature = "yunet", feature = "selfie_seg"))]
+pub use analyzer::CropAnalyzerV2;
 pub use arena::{BufId, ScratchArena, StorageMode};
+pub use error::MicroError;
+pub use how_far::Pulse;
 pub use kernels::{
     Activation, FpnDemoWeights, Peak, bilinear_upsample2x_add_nhwc, centernet_peaks_3x3,
     conv_transpose2x2_s2_cat_nhwc, conv_transpose2x2_s2_nhwc, conv1x1_head_sigmoid_nhwc,
-    conv3x3_s2_nhwc, depthwise_conv3x3_nhwc, fpn_demo_forward, pack_depthwise_w, pack_pointwise_w,
-    pack_stem_w, pack_tconv_w, pointwise_conv1x1_nhwc, pointwise_conv1x1_residual_nhwc,
-    se_gate_nhwc,
+    conv3x3_s2_nhwc, depthwise_conv3x3_nhwc, fpn_demo_forward, pack_depthwise_w,
+    pack_depthwise5x5_w, pack_pointwise_w, pack_stem_w, pack_tconv_w, pointwise_conv1x1_nhwc,
+    pointwise_conv1x1_residual_nhwc, se_gate_nhwc,
 };
+#[cfg(any(feature = "w24", feature = "selfie_seg"))]
+pub use prep256::{downsample_512x384_to_256x256_nhwc, preprocess_image_256x256_nhwc};
 #[cfg(feature = "selfie_seg")]
 pub use selfie_seg::{
     SELFIE_SEG_SIZE, SelfieSegError, SelfieSegMicro, SelfieSegModel, SelfieSegWorkspace,
@@ -54,8 +70,8 @@ pub use selfie_seg::{
 #[cfg(feature = "w24")]
 pub use w24::{
     MicroCropAnalyzer, W24CropFeatures, W24Error, W24MicroModel, W24Stride8Features, W24Workspace,
-    downsample_512x384_to_256x256_nhwc, preprocess_image_256x256_nhwc,
 };
+pub use whereat::At;
 #[cfg(feature = "yunet")]
 pub use yunet::{
     YUNET_INPUT_SIZE, YuNetConfig, YuNetError, YuNetMicroDetector, YuNetModel, YuNetRawOutputs,

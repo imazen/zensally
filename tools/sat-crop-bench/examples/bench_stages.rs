@@ -28,7 +28,7 @@ use tract_onnx::prelude::*;
 
 const MODELS: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../crates/zensally-tract/models"
+    "/../../crates/zensally-micro/models"
 );
 
 fn gunzip(gz: &[u8]) -> Vec<u8> {

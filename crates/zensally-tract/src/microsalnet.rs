@@ -226,27 +226,6 @@ impl MicroSalNetV3 {
             nhwc_buf,
         })
     }
-
-    /// Downsample a `512×384×3` NHWC RGB `[0, 1]` buffer (from
-    /// [`zensally::stream_prep::preprocess_nhwc_strided`]) into `self.nhwc_buf`
-    /// (`256×256×3`) and run the zero-allocation [`zensally_micro::W24MicroModel`]
-    /// forward pass directly into `out_128x128`.
-    #[cfg(all(feature = "yunet", feature = "selfie_seg"))]
-    pub(crate) fn forward_from_nhwc_512x384_into(
-        &mut self,
-        nhwc_512x384: &[f32],
-        out_128x128: &mut [f32],
-    ) {
-        zensally_micro::downsample_512x384_to_256x256_nhwc(nhwc_512x384, &mut self.nhwc_buf);
-        self.model
-            .forward_nhwc(&self.nhwc_buf, &mut self.ws, out_128x128);
-    }
-
-    /// Borrow the most recently prepared `256×256×3` NHWC RGB `[0, 1]` buffer.
-    #[cfg(all(feature = "yunet", feature = "selfie_seg"))]
-    pub(crate) fn nhwc_256(&self) -> &[f32] {
-        &self.nhwc_buf
-    }
 }
 
 impl SaliencyDetector for MicroSalNetV3 {

@@ -10,8 +10,10 @@
 
 use alloc::vec;
 use alloc::vec::Vec;
+use whereat::{At, at};
 use zensally::{ImageRef, SaliencyDetector, SaliencyMap};
 
+use crate::error::MicroError;
 use crate::kernels::{
     self, Activation, bilinear_upsample2x_half_pixel_nhwc, conv_transpose2x2_s2_nhwc,
     conv3x3_s2_pad01_nhwc, depthwise_conv3x3_nhwc, depthwise_conv3x3_pad01_s2_nhwc,
@@ -19,6 +21,7 @@ use crate::kernels::{
     pointwise_conv1x1_residual_nhwc, se_gate_guided_add_nhwc, se_gate_nhwc,
 };
 use crate::onnx_lite::{OnnxInitializers, decompress_onnx_gz, oi_to_io};
+use crate::prep256::preprocess_image_256x256_nhwc;
 
 /// Embedded gzip-compressed MediaPipe Selfie Segmentation ONNX model (259 KB).
 const MODEL_GZ: &[u8] = include_bytes!("../models/selfie_seg.onnx.gz");
@@ -26,19 +29,8 @@ const MODEL_GZ: &[u8] = include_bytes!("../models/selfie_seg.onnx.gz");
 /// Fixed input and output spatial size (`256×256`).
 pub const SELFIE_SEG_SIZE: usize = 256;
 
-/// Load/validation failure for [`SelfieSegModel::new`].
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct SelfieSegError(pub &'static str);
-
-impl core::fmt::Display for SelfieSegError {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str(self.0)
-    }
-}
-
-#[cfg(feature = "std")]
-impl std::error::Error for SelfieSegError {}
+/// Load/validation error alias for [`SelfieSegModel::new`].
+pub type SelfieSegError = MicroError;
 
 struct Pw {
     w: Vec<f32>,
@@ -163,13 +155,13 @@ fn load_pw(
     pfx: &str,
     in_c: usize,
     out_c: usize,
-) -> Result<Pw, SelfieSegError> {
+) -> Result<Pw, At<MicroError>> {
     let w_raw = inits
         .get_shaped(&alloc::format!("{pfx}.weight"), &[out_c, in_c, 1, 1])
-        .map_err(SelfieSegError)?;
+        .map_err(|e| at!(MicroError::Model(e)))?;
     let b = inits
         .get_shaped(&alloc::format!("{pfx}.bias"), &[out_c])
-        .map_err(SelfieSegError)?
+        .map_err(|e| at!(MicroError::Model(e)))?
         .to_vec();
     Ok(Pw {
         w: kernels::pack_pointwise_w(&oi_to_io(w_raw, in_c, out_c), in_c, out_c),
@@ -177,13 +169,13 @@ fn load_pw(
     })
 }
 
-fn load_dw3(inits: &OnnxInitializers<'_>, pfx: &str, c: usize) -> Result<Dw, SelfieSegError> {
+fn load_dw3(inits: &OnnxInitializers<'_>, pfx: &str, c: usize) -> Result<Dw, At<MicroError>> {
     let w_raw = inits
         .get_shaped(&alloc::format!("{pfx}.weight"), &[c, 1, 3, 3])
-        .map_err(SelfieSegError)?;
+        .map_err(|e| at!(MicroError::Model(e)))?;
     let b = inits
         .get_shaped(&alloc::format!("{pfx}.bias"), &[c])
-        .map_err(SelfieSegError)?
+        .map_err(|e| at!(MicroError::Model(e)))?
         .to_vec();
     Ok(Dw {
         w: kernels::pack_depthwise_w(w_raw, c),
@@ -191,13 +183,13 @@ fn load_dw3(inits: &OnnxInitializers<'_>, pfx: &str, c: usize) -> Result<Dw, Sel
     })
 }
 
-fn load_dw5(inits: &OnnxInitializers<'_>, pfx: &str, c: usize) -> Result<Dw, SelfieSegError> {
+fn load_dw5(inits: &OnnxInitializers<'_>, pfx: &str, c: usize) -> Result<Dw, At<MicroError>> {
     let w_raw = inits
         .get_shaped(&alloc::format!("{pfx}.weight"), &[c, 1, 5, 5])
-        .map_err(SelfieSegError)?;
+        .map_err(|e| at!(MicroError::Model(e)))?;
     let b = inits
         .get_shaped(&alloc::format!("{pfx}.bias"), &[c])
-        .map_err(SelfieSegError)?
+        .map_err(|e| at!(MicroError::Model(e)))?
         .to_vec();
     Ok(Dw {
         w: kernels::pack_depthwise5x5_w(w_raw, c),
@@ -211,22 +203,22 @@ fn load_se(
     fc2_pfx: &str,
     c: usize,
     mid_c: usize,
-) -> Result<Se, SelfieSegError> {
+) -> Result<Se, At<MicroError>> {
     let fc1_w = inits
         .get_shaped(&alloc::format!("{fc1_pfx}.weight"), &[mid_c, c, 1, 1])
-        .map_err(SelfieSegError)?
+        .map_err(|e| at!(MicroError::Model(e)))?
         .to_vec();
     let fc1_b = inits
         .get_shaped(&alloc::format!("{fc1_pfx}.bias"), &[mid_c])
-        .map_err(SelfieSegError)?
+        .map_err(|e| at!(MicroError::Model(e)))?
         .to_vec();
     let fc2_w = inits
         .get_shaped(&alloc::format!("{fc2_pfx}.weight"), &[c, mid_c, 1, 1])
-        .map_err(SelfieSegError)?
+        .map_err(|e| at!(MicroError::Model(e)))?
         .to_vec();
     let fc2_b = inits
         .get_shaped(&alloc::format!("{fc2_pfx}.bias"), &[c])
-        .map_err(SelfieSegError)?
+        .map_err(|e| at!(MicroError::Model(e)))?
         .to_vec();
     Ok(Se {
         fc1_w,
@@ -243,7 +235,7 @@ fn load_ir5_block(
     exp_c: usize,
     se_mid: usize,
     out_c: usize,
-) -> Result<Ir5Se, SelfieSegError> {
+) -> Result<Ir5Se, At<MicroError>> {
     Ok(Ir5Se {
         pw1: load_pw(inits, &alloc::format!("{blk}.conv1"), in_c, exp_c)?,
         dw: load_dw5(inits, &alloc::format!("{blk}.conv2"), exp_c)?,
@@ -263,7 +255,7 @@ fn load_final_block(
     blk: &str,
     in_c: usize,
     out_c: usize,
-) -> Result<FinalBlock, SelfieSegError> {
+) -> Result<FinalBlock, At<MicroError>> {
     Ok(FinalBlock {
         conv1: load_pw(inits, &alloc::format!("{blk}.conv1"), in_c, out_c)?,
         se: load_se(
@@ -281,21 +273,21 @@ fn load_final_block(
 impl SelfieSegModel {
     /// Decompress the embedded SelfieSeg ONNX model and pack all weights into
     /// NHWC SIMD layouts.
-    pub fn new() -> Result<Self, SelfieSegError> {
-        let bytes = decompress_onnx_gz(MODEL_GZ).map_err(SelfieSegError)?;
+    pub fn new() -> Result<Self, At<MicroError>> {
+        let bytes = decompress_onnx_gz(MODEL_GZ).map_err(|e| at!(MicroError::Decompress(e)))?;
         Self::from_onnx_bytes(&bytes)
     }
 
     /// Load SelfieSeg from uncompressed ONNX bytes.
-    pub fn from_onnx_bytes(onnx_bytes: &[u8]) -> Result<Self, SelfieSegError> {
-        let inits = OnnxInitializers::parse(onnx_bytes).map_err(SelfieSegError)?;
+    pub fn from_onnx_bytes(onnx_bytes: &[u8]) -> Result<Self, At<MicroError>> {
+        let inits = OnnxInitializers::parse(onnx_bytes).map_err(|e| at!(MicroError::Model(e)))?;
 
         let stem_w_raw = inits
             .get_shaped("conv1.weight", &[16, 3, 3, 3])
-            .map_err(SelfieSegError)?;
+            .map_err(|e| at!(MicroError::Model(e)))?;
         let stem_b = inits
             .get_shaped("conv1.bias", &[16])
-            .map_err(SelfieSegError)?
+            .map_err(|e| at!(MicroError::Model(e)))?
             .to_vec();
 
         let c2_1 = load_pw(&inits, "conv2_1", 16, 16)?;
@@ -325,11 +317,11 @@ impl SelfieSegModel {
         let c7 = load_pw(&inits, "conv7", 32, 128)?;
         let c8_w = inits
             .get_shaped("conv8.weight", &[128, 32, 1, 1])
-            .map_err(SelfieSegError)?
+            .map_err(|e| at!(MicroError::Model(e)))?
             .to_vec();
         let c8_b = inits
             .get_shaped("conv8.bias", &[128])
-            .map_err(SelfieSegError)?
+            .map_err(|e| at!(MicroError::Model(e)))?
             .to_vec();
 
         let fb1 = load_final_block(&inits, "final_block1", 128, 24)?;
@@ -338,10 +330,10 @@ impl SelfieSegModel {
 
         let up_w_raw = inits
             .get_shaped("conv_transpose.weight", &[16, 1, 2, 2])
-            .map_err(SelfieSegError)?;
+            .map_err(|e| at!(MicroError::Model(e)))?;
         let up_b_raw = inits
             .get_shaped("conv_transpose.bias", &[1])
-            .map_err(SelfieSegError)?;
+            .map_err(|e| at!(MicroError::Model(e)))?;
 
         Ok(Self {
             stem_w: kernels::pack_stem_w(stem_w_raw, 16),
@@ -711,12 +703,18 @@ pub struct SelfieSegMicro {
 
 impl SelfieSegMicro {
     /// Load the embedded SelfieSeg model and allocate reusable workspaces.
-    pub fn new() -> Result<Self, SelfieSegError> {
+    pub fn new() -> Result<Self, At<MicroError>> {
         Ok(Self {
             model: SelfieSegModel::new()?,
             ws: SelfieSegWorkspace::new(),
             nhwc_buf: vec![0.0; SELFIE_SEG_SIZE * SELFIE_SEG_SIZE * 3],
         })
+    }
+
+    /// Reusable scratch and preprocessing buffer footprint in bytes.
+    #[must_use]
+    pub fn workspace_bytes(&self) -> usize {
+        self.ws.byte_footprint() + self.nhwc_buf.len() * 4
     }
 
     /// Run directly on a caller-prepared `256×256×3` NHWC RGB `[0, 1]` buffer
@@ -728,10 +726,9 @@ impl SelfieSegMicro {
     }
 }
 
-#[cfg(feature = "w24")]
 impl SaliencyDetector for SelfieSegMicro {
     fn saliency_map(&mut self, image: &ImageRef<'_>) -> SaliencyMap {
-        crate::w24::preprocess_image_256x256_nhwc(image, &mut self.nhwc_buf);
+        preprocess_image_256x256_nhwc(image, &mut self.nhwc_buf);
         let mut data = vec![0.0f32; SELFIE_SEG_SIZE * SELFIE_SEG_SIZE];
         self.model
             .forward_nhwc(&self.nhwc_buf, &mut self.ws, &mut data);

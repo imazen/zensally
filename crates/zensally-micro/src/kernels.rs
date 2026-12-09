@@ -1754,6 +1754,7 @@ pub fn conv3x3_s2_nhwc<const OUT_C: usize>(
 }
 
 /// Stem 3x3 stride-2 conv with TFLite SAME asymmetric padding `[0, 0, 1, 1]`.
+#[allow(dead_code)]
 pub(crate) fn conv3x3_s2_pad01_nhwc<const OUT_C: usize>(
     inp: &[f32],
     w: usize,
@@ -1812,6 +1813,7 @@ pub fn depthwise_conv3x3_nhwc<const C: usize, const STRIDE: usize, const DILATIO
 }
 
 /// Depthwise 3x3 stride-2 with asymmetric TFLite SAME padding `[0, 0, 1, 1]`.
+#[allow(dead_code)]
 pub(crate) fn depthwise_conv3x3_pad01_s2_nhwc<const C: usize>(
     inp: &[f32],
     w: usize,
@@ -1838,6 +1840,7 @@ pub(crate) fn depthwise_conv3x3_pad01_s2_nhwc<const C: usize>(
 
 /// Depthwise 3x3 stride-1 pad-1 with input residual add after activation:
 /// `out = inp + act(dw3x3(inp))`.
+#[allow(dead_code)]
 pub(crate) fn depthwise_conv3x3_s1_residual_nhwc<const C: usize>(
     inp: &[f32],
     w: usize,
@@ -1864,6 +1867,7 @@ pub(crate) fn depthwise_conv3x3_s1_residual_nhwc<const C: usize>(
 
 /// Depthwise 5x5 with top-left padding `PAD_TL` (`2` for `[2,2,2,2]` stride 1,
 /// `1` for `[1,1,2,2]` stride 2).
+#[allow(dead_code)]
 pub(crate) fn depthwise_conv5x5_nhwc<const C: usize, const STRIDE: usize, const PAD_TL: usize>(
     inp: &[f32],
     w: usize,
@@ -1890,6 +1894,7 @@ pub(crate) fn depthwise_conv5x5_nhwc<const C: usize, const STRIDE: usize, const 
 }
 
 /// MaxPool 2x2 stride-2 pad-0, NHWC (`w` and `h` even, `C` multiple of 8).
+#[allow(dead_code)]
 pub(crate) fn maxpool2x2_s2_nhwc<const C: usize>(
     inp: &[f32],
     w: usize,
@@ -1912,6 +1917,7 @@ pub(crate) fn maxpool2x2_s2_nhwc<const C: usize>(
 }
 
 /// 2x nearest-neighbor upsample + skip add (`low` `w*h*C`, `skip`/`out` `2w*2h*C`).
+#[allow(dead_code)]
 pub(crate) fn nearest_upsample2x_add_nhwc<const C: usize>(
     low: &[f32],
     w: usize,
@@ -1935,6 +1941,7 @@ pub(crate) fn nearest_upsample2x_add_nhwc<const C: usize>(
 }
 
 /// 2x bilinear upsample (`half_pixel`), NHWC (`low` `w*h*C`, `out` `2w*2h*C`).
+#[allow(dead_code)]
 pub(crate) fn bilinear_upsample2x_half_pixel_nhwc<const C: usize>(
     low: &[f32],
     w: usize,
@@ -1957,6 +1964,7 @@ pub(crate) fn bilinear_upsample2x_half_pixel_nhwc<const C: usize>(
 }
 
 /// Guided SE fusion: `gate = sigmoid(fc2(relu(fc1(mean(y1 + skip)))))`, `out = y1 + skip * gate`.
+#[allow(dead_code)]
 pub(crate) fn se_gate_guided_add_nhwc<const C: usize, const MID_C: usize>(
     y1: &[f32],
     skip: &[f32],
@@ -1987,6 +1995,7 @@ pub(crate) fn se_gate_guided_add_nhwc<const C: usize, const MID_C: usize>(
 
 /// Small-channel (arbitrary `C`, e.g. 1, 4, 10) depthwise 3x3 stride-1 pad-1 conv
 /// for detection heads. `wts_raw` is `[C][9]` raw ONNX layout.
+#[allow(dead_code)]
 pub(crate) fn depthwise_conv3x3_small_nhwc<const C: usize>(
     inp: &[f32],
     w: usize,
