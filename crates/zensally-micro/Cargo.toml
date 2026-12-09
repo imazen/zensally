@@ -18,12 +18,16 @@ zenflate = { version = "0.4.1", default-features = false, optional = true }
 enough = { version = "0.4.5", default-features = false, optional = true }
 
 [features]
-default = ["std", "avx512", "w24"]
+default = ["std", "avx512", "w24", "yunet", "selfie_seg"]
 std = ["zensally/std", "archmage/std", "magetypes/std"]
 # AVX-512 entry tiers (v4x/v4); the kernels stay f32x8 everywhere.
 avx512 = ["magetypes/avx512"]
 # Fixed-graph MicroSalNet v3ds w24 executor (embedded weights via zenflate).
 w24 = ["dep:zenflate", "dep:enough"]
+# Fixed-graph YuNet 2023mar face + 5-point landmark executor (embedded weights).
+yunet = ["dep:zenflate", "dep:enough"]
+# Fixed-graph MediaPipe SelfieSeg person matte executor (embedded weights).
+selfie_seg = ["dep:zenflate", "dep:enough"]
 
 [dev-dependencies]
 zenbench = "0.1.12"

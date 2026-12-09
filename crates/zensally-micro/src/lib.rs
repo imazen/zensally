@@ -25,6 +25,10 @@ extern crate std;
 
 pub mod arena;
 pub mod kernels;
+#[cfg(any(feature = "yunet", feature = "selfie_seg"))]
+mod onnx_lite;
+#[cfg(feature = "selfie_seg")]
+pub mod selfie_seg;
 #[doc(hidden)]
 pub mod swiftformer;
 #[cfg(feature = "w24")]
@@ -32,6 +36,8 @@ pub mod w24;
 #[cfg(feature = "w24")]
 #[rustfmt::skip]
 pub mod w24_plan;
+#[cfg(feature = "yunet")]
+pub mod yunet;
 
 pub use arena::{BufId, ScratchArena, StorageMode};
 pub use kernels::{
@@ -41,8 +47,17 @@ pub use kernels::{
     pack_stem_w, pack_tconv_w, pointwise_conv1x1_nhwc, pointwise_conv1x1_residual_nhwc,
     se_gate_nhwc,
 };
+#[cfg(feature = "selfie_seg")]
+pub use selfie_seg::{
+    SELFIE_SEG_SIZE, SelfieSegError, SelfieSegMicro, SelfieSegModel, SelfieSegWorkspace,
+};
 #[cfg(feature = "w24")]
 pub use w24::{
     MicroCropAnalyzer, W24CropFeatures, W24Error, W24MicroModel, W24Stride8Features, W24Workspace,
     downsample_512x384_to_256x256_nhwc, preprocess_image_256x256_nhwc,
+};
+#[cfg(feature = "yunet")]
+pub use yunet::{
+    YUNET_INPUT_SIZE, YuNetConfig, YuNetError, YuNetMicroDetector, YuNetModel, YuNetRawOutputs,
+    YuNetWorkspace, preprocess_image_yunet_640_nhwc,
 };

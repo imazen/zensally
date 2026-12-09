@@ -17,7 +17,7 @@ use tract_onnx::prelude::*;
 use zensally::{ImageRef, PixelFormat, SaliencyDetector, SaliencyMap};
 
 /// Embedded gzip-compressed MediaPipe Selfie Segmentation ONNX model.
-const MODEL_GZ: &[u8] = include_bytes!("../models/selfie_seg.onnx.gz");
+const MODEL_GZ: &[u8] = include_bytes!("../../zensally-micro/models/selfie_seg.onnx.gz");
 
 const INPUT_SIZE: usize = 256;
 

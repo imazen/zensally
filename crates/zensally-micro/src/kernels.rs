@@ -110,6 +110,21 @@ pub fn pack_depthwise_w(w: &[f32], c: usize) -> Vec<f32> {
     out
 }
 
+/// Pack raw `[c][ky][kx]` 5x5 depthwise weights into `[k][cv][8]` blocks.
+pub fn pack_depthwise5x5_w(w: &[f32], c: usize) -> Vec<f32> {
+    assert!(c.is_multiple_of(8) && w.len() == c * 25);
+    let mut out = alloc::vec![0.0f32; c * 25];
+    let nv = c / 8;
+    for k in 0..25 {
+        for cv in 0..nv {
+            for l in 0..8 {
+                out[(k * nv + cv) * 8 + l] = w[(cv * 8 + l) * 25 + k];
+            }
+        }
+    }
+    out
+}
+
 /// Pack raw `[ic][oc]` 1x1 weights into `[cv][ic][8]` blocks, followed by the
 /// raw `[ic][tail]` rows for the non-8 `out_c` tail (the 14-channel head).
 /// Total floats: `(out_c/8) * in_c * 8 + in_c * (out_c % 8)`.
@@ -281,6 +296,7 @@ macro_rules! define_nhwc_kernels {
                 inp: &[f32],
                 w: usize,
                 h: usize,
+                pad_tl: usize,
                 wts: &[f32],
                 bias: &[f32],
                 act_a: Activation,
@@ -305,17 +321,17 @@ macro_rules! define_nhwc_kernels {
                             for ic in 0..3 {
                                 for ky in 0..3usize {
                                     let iy = iy0 + ky;
-                                    if iy == 0 || iy > h {
+                                    if iy < pad_tl || iy >= pad_tl + h {
                                         continue;
                                     }
                                     for kx in 0..3usize {
                                         let ix = ix0 + kx;
-                                        if ix == 0 || ix > w {
+                                        if ix < pad_tl || ix >= pad_tl + w {
                                             continue;
                                         }
                                         let xin = V::<T>::splat_t(
                                             token,
-                                            inp[((iy - 1) * w + ix - 1) * 3 + ic],
+                                            inp[((iy - pad_tl) * w + ix - pad_tl) * 3 + ic],
                                         );
                                         let wb = &wts[(ic * 9 + ky * 3 + kx) * out_c..];
                                         for sub in 0..cnt {
@@ -337,8 +353,9 @@ macro_rules! define_nhwc_kernels {
                 }
             }
 
-            /// Depthwise 3x3, pad = `dil`, stride 1|2, dilation 1|2|4|8..., fused
-            /// bias + activation. `wts` is [`super::pack_depthwise_w`] layout (contiguous `[k][c]`).
+            /// Depthwise 3x3, top-left pad = `pad_tl`, stride 1|2, dilation 1|2|4|8..., fused
+            /// bias + activation (+ optional residual add after activation).
+            /// `wts` is [`super::pack_depthwise_w`] layout (contiguous `[k][c]`).
             #[inline(always)]
             pub(crate) fn depthwise<T: Backend>(
                 token: T,
@@ -347,6 +364,74 @@ macro_rules! define_nhwc_kernels {
                 h: usize,
                 stride: usize,
                 dil: usize,
+                pad_tl: usize,
+                c: usize,
+                wts: &[f32],
+                bias: &[f32],
+                act_a: Activation,
+                add_input_residual: bool,
+                out: &mut [f32],
+            ) {
+                let nv = c / W;
+                let ow = super::out_dim(w, stride);
+                let oh = super::out_dim(h, stride);
+                for oy in 0..oh {
+                    for ox in 0..ow {
+                        let cy = oy * stride;
+                        let cx = ox * stride;
+                        let ob = (oy * ow + ox) * c;
+                        for cv0 in (0..nv).step_by(DW_BLK) {
+                            let cnt = (nv - cv0).min(DW_BLK);
+                            let mut acc = [V::<T>::zero_t(token); DW_BLK];
+                            for sub in 0..cnt {
+                                let co = (cv0 + sub) * W;
+                                acc[sub] = V::<T>::from_slice_t(token, &bias[co..]);
+                            }
+                            for ky in 0..3usize {
+                                let iy = cy + ky * dil;
+                                if iy < pad_tl || iy >= pad_tl + h {
+                                    continue;
+                                }
+                                for kx in 0..3usize {
+                                    let ix = cx + kx * dil;
+                                    if ix < pad_tl || ix >= pad_tl + w {
+                                        continue;
+                                    }
+                                    let px = ((iy - pad_tl) * w + ix - pad_tl) * c;
+                                    let wb = &wts[(ky * 3 + kx) * c..];
+                                    for sub in 0..cnt {
+                                        let co = (cv0 + sub) * W;
+                                        let v = V::<T>::from_slice_t(token, &inp[px + co..]);
+                                        let wv = V::<T>::from_slice_t(token, &wb[co..]);
+                                        acc[sub] = v.mul_add_relaxed(wv, acc[sub]);
+                                    }
+                                }
+                            }
+                            for sub in 0..cnt {
+                                let co = (cv0 + sub) * W;
+                                let mut y = act(token, acc[sub], act_a);
+                                if add_input_residual {
+                                    y += V::<T>::from_slice_t(token, &inp[ob + co..]);
+                                }
+                                let dst: &mut [f32; W] =
+                                    (&mut out[ob + co..ob + co + W]).try_into().unwrap();
+                                y.store(dst);
+                            }
+                        }
+                    }
+                }
+            }
+
+            /// Depthwise 5x5, top-left pad = `pad_tl`, stride 1|2, fused bias + activation.
+            /// `wts` is [`super::pack_depthwise5x5_w`] layout (contiguous `[k][c]`).
+            #[inline(always)]
+            pub(crate) fn depthwise5x5<T: Backend>(
+                token: T,
+                inp: &[f32],
+                w: usize,
+                h: usize,
+                stride: usize,
+                pad_tl: usize,
                 c: usize,
                 wts: &[f32],
                 bias: &[f32],
@@ -368,18 +453,18 @@ macro_rules! define_nhwc_kernels {
                                 let co = (cv0 + sub) * W;
                                 acc[sub] = V::<T>::from_slice_t(token, &bias[co..]);
                             }
-                            for ky in 0..3usize {
-                                let iy = cy + ky * dil;
-                                if iy < dil || iy >= dil + h {
+                            for ky in 0..5usize {
+                                let iy = cy + ky;
+                                if iy < pad_tl || iy >= pad_tl + h {
                                     continue;
                                 }
-                                for kx in 0..3usize {
-                                    let ix = cx + kx * dil;
-                                    if ix < dil || ix >= dil + w {
+                                for kx in 0..5usize {
+                                    let ix = cx + kx;
+                                    if ix < pad_tl || ix >= pad_tl + w {
                                         continue;
                                     }
-                                    let px = ((iy - dil) * w + ix - dil) * c;
-                                    let wb = &wts[(ky * 3 + kx) * c..];
+                                    let px = ((iy - pad_tl) * w + ix - pad_tl) * c;
+                                    let wb = &wts[(ky * 5 + kx) * c..];
                                     for sub in 0..cnt {
                                         let co = (cv0 + sub) * W;
                                         let v = V::<T>::from_slice_t(token, &inp[px + co..]);
@@ -395,6 +480,213 @@ macro_rules! define_nhwc_kernels {
                                 act(token, acc[sub], act_a).store(dst);
                             }
                         }
+                    }
+                }
+            }
+
+            /// MaxPool 2x2 stride-2 pad-0, NHWC.
+            #[inline(always)]
+            pub(crate) fn maxpool2x2_s2<T: Backend>(
+                token: T,
+                inp: &[f32],
+                w: usize,
+                h: usize,
+                c: usize,
+                out: &mut [f32],
+            ) {
+                let nv = c / W;
+                let ow = w / 2;
+                let oh = h / 2;
+                for oy in 0..oh {
+                    let y0 = oy * 2;
+                    let y1 = y0 + 1;
+                    for ox in 0..ow {
+                        let x0 = ox * 2;
+                        let x1 = x0 + 1;
+                        let p00 = (y0 * w + x0) * c;
+                        let p01 = (y0 * w + x1) * c;
+                        let p10 = (y1 * w + x0) * c;
+                        let p11 = (y1 * w + x1) * c;
+                        let ob = (oy * ow + ox) * c;
+                        for cv in 0..nv {
+                            let o = cv * W;
+                            let a = V::<T>::from_slice_t(token, &inp[p00 + o..]);
+                            let b = V::<T>::from_slice_t(token, &inp[p01 + o..]);
+                            let d = V::<T>::from_slice_t(token, &inp[p10 + o..]);
+                            let e = V::<T>::from_slice_t(token, &inp[p11 + o..]);
+                            let m = a.max_fast(b).max_fast(d.max_fast(e));
+                            let dst: &mut [f32; W] =
+                                (&mut out[ob + o..ob + o + W]).try_into().unwrap();
+                            m.store(dst);
+                        }
+                    }
+                }
+            }
+
+            /// 2x nearest-neighbor upsample (`asymmetric`/`floor`) + skip add, NHWC.
+            #[inline(always)]
+            pub(crate) fn nearest_upsample2x_add<T: Backend>(
+                token: T,
+                low: &[f32],
+                w: usize,
+                h: usize,
+                c: usize,
+                skip: &[f32],
+                out: &mut [f32],
+            ) {
+                let nv = c / W;
+                let ow = w * 2;
+                for iy in 0..h {
+                    let oy0 = iy * 2;
+                    let oy1 = oy0 + 1;
+                    for ix in 0..w {
+                        let src = (iy * w + ix) * c;
+                        let ox0 = ix * 2;
+                        let ox1 = ox0 + 1;
+                        let d00 = (oy0 * ow + ox0) * c;
+                        let d01 = (oy0 * ow + ox1) * c;
+                        let d10 = (oy1 * ow + ox0) * c;
+                        let d11 = (oy1 * ow + ox1) * c;
+                        for cv in 0..nv {
+                            let o = cv * W;
+                            let v = V::<T>::from_slice_t(token, &low[src + o..]);
+                            let s00 = V::<T>::from_slice_t(token, &skip[d00 + o..]);
+                            let s01 = V::<T>::from_slice_t(token, &skip[d01 + o..]);
+                            let s10 = V::<T>::from_slice_t(token, &skip[d10 + o..]);
+                            let s11 = V::<T>::from_slice_t(token, &skip[d11 + o..]);
+                            (v + s00).store((&mut out[d00 + o..d00 + o + W]).try_into().unwrap());
+                            (v + s01).store((&mut out[d01 + o..d01 + o + W]).try_into().unwrap());
+                            (v + s10).store((&mut out[d10 + o..d10 + o + W]).try_into().unwrap());
+                            (v + s11).store((&mut out[d11 + o..d11 + o + W]).try_into().unwrap());
+                        }
+                    }
+                }
+            }
+
+            /// 2x bilinear upsample (`half_pixel` coordinate transform, ONNX `Resize`), NHWC.
+            #[inline(always)]
+            pub(crate) fn bilinear_upsample2x_half_pixel<T: Backend>(
+                token: T,
+                low: &[f32],
+                w: usize,
+                h: usize,
+                c: usize,
+                out: &mut [f32],
+            ) {
+                let nv = c / W;
+                let (ow, oh) = (w * 2, h * 2);
+                let w9 = V::<T>::splat_t(token, 9.0 / 16.0);
+                let w3 = V::<T>::splat_t(token, 3.0 / 16.0);
+                let w1 = V::<T>::splat_t(token, 1.0 / 16.0);
+                for oy in 0..oh {
+                    let y_near = oy / 2;
+                    let y_far = if oy & 1 == 0 {
+                        y_near.saturating_sub(1)
+                    } else {
+                        (y_near + 1).min(h - 1)
+                    };
+                    for ox in 0..ow {
+                        let x_near = ox / 2;
+                        let x_far = if ox & 1 == 0 {
+                            x_near.saturating_sub(1)
+                        } else {
+                            (x_near + 1).min(w - 1)
+                        };
+                        let pnn = (y_near * w + x_near) * c;
+                        let pnf = (y_near * w + x_far) * c;
+                        let pfn = (y_far * w + x_near) * c;
+                        let pff = (y_far * w + x_far) * c;
+                        let ob = (oy * ow + ox) * c;
+                        for cv in 0..nv {
+                            let o = cv * W;
+                            let vnn = V::<T>::from_slice_t(token, &low[pnn + o..]);
+                            let vnf = V::<T>::from_slice_t(token, &low[pnf + o..]);
+                            let vfn = V::<T>::from_slice_t(token, &low[pfn + o..]);
+                            let vff = V::<T>::from_slice_t(token, &low[pff + o..]);
+                            let v = vnn.mul_add_relaxed(
+                                w9,
+                                (vnf + vfn).mul_add_relaxed(w3, vff * w1),
+                            );
+                            let dst: &mut [f32; W] =
+                                (&mut out[ob + o..ob + o + W]).try_into().unwrap();
+                            v.store(dst);
+                        }
+                    }
+                }
+            }
+
+            /// Guided SE fusion (`final_block{1,2,3}` in SelfieSeg):
+            /// `gate = sigmoid(fc2(relu(fc1(mean(y1 + skip)))))`, `out = y1 + skip * gate`.
+            #[inline(always)]
+            pub(crate) fn se_gate_guided_add<T: Backend>(
+                token: T,
+                y1: &[f32],
+                skip: &[f32],
+                w: usize,
+                h: usize,
+                c: usize,
+                mid_c: usize,
+                fc1_w: &[f32],
+                fc1_b: &[f32],
+                fc2_w: &[f32],
+                fc2_b: &[f32],
+                out: &mut [f32],
+            ) {
+                let nv = c / W;
+                let npix = w * h;
+                let mut mean = [0.0f32; 160];
+                for cv0 in (0..nv).step_by(DW_BLK) {
+                    let cnt = (nv - cv0).min(DW_BLK);
+                    let mut sums = [V::<T>::zero_t(token); DW_BLK];
+                    for px in 0..npix {
+                        let base = px * c;
+                        for sub in 0..cnt {
+                            let co = (cv0 + sub) * W;
+                            let a = V::<T>::from_slice_t(token, &y1[base + co..]);
+                            let b = V::<T>::from_slice_t(token, &skip[base + co..]);
+                            sums[sub] += a + b;
+                        }
+                    }
+                    for sub in 0..cnt {
+                        let co = (cv0 + sub) * W;
+                        let arr = sums[sub].to_array();
+                        for l in 0..W {
+                            mean[co + l] = arr[l] / npix as f32;
+                        }
+                    }
+                }
+                let mut gate = [0.0f32; 160];
+                for m in 0..mid_c {
+                    let mut s = fc1_b[m];
+                    for ch in 0..c {
+                        s += mean[ch] * fc1_w[m * c + ch];
+                    }
+                    gate[m] = s.max(0.0);
+                }
+                let mut scale = [0.0f32; 160];
+                for ch in 0..c {
+                    let mut s = fc2_b[ch];
+                    for m in 0..mid_c {
+                        s += gate[m] * fc2_w[ch * mid_c + m];
+                    }
+                    scale[ch] = s;
+                }
+                for cv in 0..nv {
+                    let co = cv * W;
+                    let v = V::<T>::from_slice_t(token, &scale[co..]);
+                    let dst: &mut [f32; W] = (&mut scale[co..co + W]).try_into().unwrap();
+                    act(token, v, Activation::Sigmoid).store(dst);
+                }
+                for px in 0..npix {
+                    let base = px * c;
+                    for cv in 0..nv {
+                        let co = cv * W;
+                        let a = V::<T>::from_slice_t(token, &y1[base + co..]);
+                        let s = V::<T>::from_slice_t(token, &skip[base + co..]);
+                        let g = V::<T>::from_slice_t(token, &scale[co..]);
+                        let dst: &mut [f32; W] =
+                            (&mut out[base + co..base + co + W]).try_into().unwrap();
+                        s.mul_add_relaxed(g, a).store(dst);
                     }
                 }
             }
@@ -912,6 +1204,7 @@ mod sealed {
             inp: &[f32],
             w: usize,
             h: usize,
+            pad_tl: usize,
             wts: &[f32],
             bias: &[f32],
             act: Activation,
@@ -925,10 +1218,57 @@ mod sealed {
             h: usize,
             stride: usize,
             dil: usize,
+            pad_tl: usize,
             c: usize,
             wts: &[f32],
             bias: &[f32],
             act: Activation,
+            add_input_residual: bool,
+            out: &mut [f32],
+        );
+        fn depthwise5x5(
+            self,
+            inp: &[f32],
+            w: usize,
+            h: usize,
+            stride: usize,
+            pad_tl: usize,
+            c: usize,
+            wts: &[f32],
+            bias: &[f32],
+            act: Activation,
+            out: &mut [f32],
+        );
+        fn maxpool2x2_s2(self, inp: &[f32], w: usize, h: usize, c: usize, out: &mut [f32]);
+        fn nearest_upsample2x_add(
+            self,
+            low: &[f32],
+            w: usize,
+            h: usize,
+            c: usize,
+            skip: &[f32],
+            out: &mut [f32],
+        );
+        fn bilinear_upsample2x_half_pixel(
+            self,
+            low: &[f32],
+            w: usize,
+            h: usize,
+            c: usize,
+            out: &mut [f32],
+        );
+        fn se_gate_guided_add(
+            self,
+            y1: &[f32],
+            skip: &[f32],
+            w: usize,
+            h: usize,
+            c: usize,
+            mid_c: usize,
+            fc1_w: &[f32],
+            fc1_b: &[f32],
+            fc2_w: &[f32],
+            fc2_b: &[f32],
             out: &mut [f32],
         );
         fn pointwise(
@@ -1002,13 +1342,14 @@ mod sealed {
                     inp: &[f32],
                     w: usize,
                     h: usize,
+                    pad_tl: usize,
                     wts: &[f32],
                     bias: &[f32],
                     act: Activation,
                     out: &mut [f32],
                     out_c: usize,
                 ) {
-                    $mod::conv3x3_s2(self, inp, w, h, wts, bias, act, out, out_c);
+                    $mod::conv3x3_s2(self, inp, w, h, pad_tl, wts, bias, act, out, out_c);
                 }
                 #[inline(always)]
                 fn depthwise(
@@ -1018,13 +1359,98 @@ mod sealed {
                     h: usize,
                     stride: usize,
                     dil: usize,
+                    pad_tl: usize,
+                    c: usize,
+                    wts: &[f32],
+                    bias: &[f32],
+                    act: Activation,
+                    add_input_residual: bool,
+                    out: &mut [f32],
+                ) {
+                    $mod::depthwise(
+                        self,
+                        inp,
+                        w,
+                        h,
+                        stride,
+                        dil,
+                        pad_tl,
+                        c,
+                        wts,
+                        bias,
+                        act,
+                        add_input_residual,
+                        out,
+                    );
+                }
+                #[inline(always)]
+                fn depthwise5x5(
+                    self,
+                    inp: &[f32],
+                    w: usize,
+                    h: usize,
+                    stride: usize,
+                    pad_tl: usize,
                     c: usize,
                     wts: &[f32],
                     bias: &[f32],
                     act: Activation,
                     out: &mut [f32],
                 ) {
-                    $mod::depthwise(self, inp, w, h, stride, dil, c, wts, bias, act, out);
+                    $mod::depthwise5x5(self, inp, w, h, stride, pad_tl, c, wts, bias, act, out);
+                }
+                #[inline(always)]
+                fn maxpool2x2_s2(
+                    self,
+                    inp: &[f32],
+                    w: usize,
+                    h: usize,
+                    c: usize,
+                    out: &mut [f32],
+                ) {
+                    $mod::maxpool2x2_s2(self, inp, w, h, c, out);
+                }
+                #[inline(always)]
+                fn nearest_upsample2x_add(
+                    self,
+                    low: &[f32],
+                    w: usize,
+                    h: usize,
+                    c: usize,
+                    skip: &[f32],
+                    out: &mut [f32],
+                ) {
+                    $mod::nearest_upsample2x_add(self, low, w, h, c, skip, out);
+                }
+                #[inline(always)]
+                fn bilinear_upsample2x_half_pixel(
+                    self,
+                    low: &[f32],
+                    w: usize,
+                    h: usize,
+                    c: usize,
+                    out: &mut [f32],
+                ) {
+                    $mod::bilinear_upsample2x_half_pixel(self, low, w, h, c, out);
+                }
+                #[inline(always)]
+                fn se_gate_guided_add(
+                    self,
+                    y1: &[f32],
+                    skip: &[f32],
+                    w: usize,
+                    h: usize,
+                    c: usize,
+                    mid_c: usize,
+                    fc1_w: &[f32],
+                    fc1_b: &[f32],
+                    fc2_w: &[f32],
+                    fc2_b: &[f32],
+                    out: &mut [f32],
+                ) {
+                    $mod::se_gate_guided_add(
+                        self, y1, skip, w, h, c, mid_c, fc1_w, fc1_b, fc2_w, fc2_b, out,
+                    );
                 }
                 #[inline(always)]
                 fn pointwise(
@@ -1136,13 +1562,14 @@ fn stem_impl(
     inp: &[f32],
     w: usize,
     h: usize,
+    pad_tl: usize,
     wts: &[f32],
     bias: &[f32],
     act: Activation,
     out: &mut [f32],
     out_c: usize,
 ) {
-    <Token as sealed::KernelTier>::conv3x3_s2(token, inp, w, h, wts, bias, act, out, out_c);
+    <Token as sealed::KernelTier>::conv3x3_s2(token, inp, w, h, pad_tl, wts, bias, act, out, out_c);
 }
 
 #[attune(_*_t, +v4x(cfg(avx512)), +v4(cfg(avx512)))]
@@ -1154,13 +1581,93 @@ fn depthwise_impl(
     h: usize,
     stride: usize,
     dil: usize,
+    pad_tl: usize,
+    c: usize,
+    wts: &[f32],
+    bias: &[f32],
+    act: Activation,
+    add_input_residual: bool,
+    out: &mut [f32],
+) {
+    <Token as sealed::KernelTier>::depthwise(
+        token,
+        inp,
+        w,
+        h,
+        stride,
+        dil,
+        pad_tl,
+        c,
+        wts,
+        bias,
+        act,
+        add_input_residual,
+        out,
+    );
+}
+
+#[attune(_*_t, +v4x(cfg(avx512)), +v4(cfg(avx512)))]
+#[allow(clippy::too_many_arguments)]
+fn depthwise5x5_impl(
+    token: Token,
+    inp: &[f32],
+    w: usize,
+    h: usize,
+    stride: usize,
+    pad_tl: usize,
     c: usize,
     wts: &[f32],
     bias: &[f32],
     act: Activation,
     out: &mut [f32],
 ) {
-    <Token as sealed::KernelTier>::depthwise(token, inp, w, h, stride, dil, c, wts, bias, act, out);
+    <Token as sealed::KernelTier>::depthwise5x5(
+        token, inp, w, h, stride, pad_tl, c, wts, bias, act, out,
+    );
+}
+
+#[attune(_*_t, +v4x(cfg(avx512)), +v4(cfg(avx512)))]
+fn maxpool2x2_impl(token: Token, inp: &[f32], w: usize, h: usize, c: usize, out: &mut [f32]) {
+    <Token as sealed::KernelTier>::maxpool2x2_s2(token, inp, w, h, c, out);
+}
+
+#[attune(_*_t, +v4x(cfg(avx512)), +v4(cfg(avx512)))]
+fn nearest_up_add_impl(
+    token: Token,
+    low: &[f32],
+    w: usize,
+    h: usize,
+    c: usize,
+    skip: &[f32],
+    out: &mut [f32],
+) {
+    <Token as sealed::KernelTier>::nearest_upsample2x_add(token, low, w, h, c, skip, out);
+}
+
+#[attune(_*_t, +v4x(cfg(avx512)), +v4(cfg(avx512)))]
+fn bilinear_up_hp_impl(token: Token, low: &[f32], w: usize, h: usize, c: usize, out: &mut [f32]) {
+    <Token as sealed::KernelTier>::bilinear_upsample2x_half_pixel(token, low, w, h, c, out);
+}
+
+#[attune(_*_t, +v4x(cfg(avx512)), +v4(cfg(avx512)))]
+#[allow(clippy::too_many_arguments)]
+fn se_gate_guided_add_impl(
+    token: Token,
+    y1: &[f32],
+    skip: &[f32],
+    w: usize,
+    h: usize,
+    c: usize,
+    mid_c: usize,
+    fc1_w: &[f32],
+    fc1_b: &[f32],
+    fc2_w: &[f32],
+    fc2_b: &[f32],
+    out: &mut [f32],
+) {
+    <Token as sealed::KernelTier>::se_gate_guided_add(
+        token, y1, skip, w, h, c, mid_c, fc1_w, fc1_b, fc2_w, fc2_b, out,
+    );
 }
 
 #[attune(_*_t, +v4x(cfg(avx512)), +v4(cfg(avx512)))]
@@ -1234,7 +1741,32 @@ pub fn conv3x3_s2_nhwc<const OUT_C: usize>(
     assert!(OUT_C.is_multiple_of(8) && OUT_C <= 72);
     assert!(inp.len() >= w * h * 3 && bias.len() >= OUT_C && packed_w.len() >= OUT_C * 27);
     attuned!(
-        stem_impl(inp, w, h, packed_w, bias, act, out, OUT_C),
+        stem_impl(inp, w, h, 1, packed_w, bias, act, out, OUT_C),
+        [
+            v4x_t(cfg(avx512)),
+            v4_t(cfg(avx512)),
+            v3_t,
+            neon_t,
+            wasm128_t,
+            scalar_t
+        ]
+    );
+}
+
+/// Stem 3x3 stride-2 conv with TFLite SAME asymmetric padding `[0, 0, 1, 1]`.
+pub(crate) fn conv3x3_s2_pad01_nhwc<const OUT_C: usize>(
+    inp: &[f32],
+    w: usize,
+    h: usize,
+    packed_w: &[f32],
+    bias: &[f32],
+    act: Activation,
+    out: &mut [f32],
+) {
+    assert!(OUT_C.is_multiple_of(8) && OUT_C <= 72);
+    assert!(inp.len() >= w * h * 3 && bias.len() >= OUT_C && packed_w.len() >= OUT_C * 27);
+    attuned!(
+        stem_impl(inp, w, h, 0, packed_w, bias, act, out, OUT_C),
         [
             v4x_t(cfg(avx512)),
             v4_t(cfg(avx512)),
@@ -1265,7 +1797,9 @@ pub fn depthwise_conv3x3_nhwc<const C: usize, const STRIDE: usize, const DILATIO
     assert!(DILATION >= 1);
     assert!(inp.len() >= w * h * C && bias.len() >= C && packed_w.len() >= C * 9);
     attuned!(
-        depthwise_impl(inp, w, h, STRIDE, DILATION, C, packed_w, bias, act, out),
+        depthwise_impl(
+            inp, w, h, STRIDE, DILATION, DILATION, C, packed_w, bias, act, false, out
+        ),
         [
             v4x_t(cfg(avx512)),
             v4_t(cfg(avx512)),
@@ -1275,6 +1809,222 @@ pub fn depthwise_conv3x3_nhwc<const C: usize, const STRIDE: usize, const DILATIO
             scalar_t
         ]
     );
+}
+
+/// Depthwise 3x3 stride-2 with asymmetric TFLite SAME padding `[0, 0, 1, 1]`.
+pub(crate) fn depthwise_conv3x3_pad01_s2_nhwc<const C: usize>(
+    inp: &[f32],
+    w: usize,
+    h: usize,
+    packed_w: &[f32],
+    bias: &[f32],
+    act: Activation,
+    out: &mut [f32],
+) {
+    assert!(C.is_multiple_of(8) && C <= 160);
+    assert!(inp.len() >= w * h * C && bias.len() >= C && packed_w.len() >= C * 9);
+    attuned!(
+        depthwise_impl(inp, w, h, 2, 1, 0, C, packed_w, bias, act, false, out),
+        [
+            v4x_t(cfg(avx512)),
+            v4_t(cfg(avx512)),
+            v3_t,
+            neon_t,
+            wasm128_t,
+            scalar_t
+        ]
+    );
+}
+
+/// Depthwise 3x3 stride-1 pad-1 with input residual add after activation:
+/// `out = inp + act(dw3x3(inp))`.
+pub(crate) fn depthwise_conv3x3_s1_residual_nhwc<const C: usize>(
+    inp: &[f32],
+    w: usize,
+    h: usize,
+    packed_w: &[f32],
+    bias: &[f32],
+    act: Activation,
+    out: &mut [f32],
+) {
+    assert!(C.is_multiple_of(8) && C <= 160);
+    assert!(inp.len() >= w * h * C && bias.len() >= C && packed_w.len() >= C * 9);
+    attuned!(
+        depthwise_impl(inp, w, h, 1, 1, 1, C, packed_w, bias, act, true, out),
+        [
+            v4x_t(cfg(avx512)),
+            v4_t(cfg(avx512)),
+            v3_t,
+            neon_t,
+            wasm128_t,
+            scalar_t
+        ]
+    );
+}
+
+/// Depthwise 5x5 with top-left padding `PAD_TL` (`2` for `[2,2,2,2]` stride 1,
+/// `1` for `[1,1,2,2]` stride 2).
+pub(crate) fn depthwise_conv5x5_nhwc<const C: usize, const STRIDE: usize, const PAD_TL: usize>(
+    inp: &[f32],
+    w: usize,
+    h: usize,
+    packed_w: &[f32],
+    bias: &[f32],
+    act: Activation,
+    out: &mut [f32],
+) {
+    assert!(C.is_multiple_of(8) && C <= 160);
+    assert!(STRIDE == 1 || STRIDE == 2);
+    assert!(inp.len() >= w * h * C && bias.len() >= C && packed_w.len() >= C * 25);
+    attuned!(
+        depthwise5x5_impl(inp, w, h, STRIDE, PAD_TL, C, packed_w, bias, act, out),
+        [
+            v4x_t(cfg(avx512)),
+            v4_t(cfg(avx512)),
+            v3_t,
+            neon_t,
+            wasm128_t,
+            scalar_t
+        ]
+    );
+}
+
+/// MaxPool 2x2 stride-2 pad-0, NHWC (`w` and `h` even, `C` multiple of 8).
+pub(crate) fn maxpool2x2_s2_nhwc<const C: usize>(
+    inp: &[f32],
+    w: usize,
+    h: usize,
+    out: &mut [f32],
+) {
+    assert!(C.is_multiple_of(8) && w.is_multiple_of(2) && h.is_multiple_of(2));
+    assert!(inp.len() >= w * h * C && out.len() >= (w / 2) * (h / 2) * C);
+    attuned!(
+        maxpool2x2_impl(inp, w, h, C, out),
+        [
+            v4x_t(cfg(avx512)),
+            v4_t(cfg(avx512)),
+            v3_t,
+            neon_t,
+            wasm128_t,
+            scalar_t
+        ]
+    );
+}
+
+/// 2x nearest-neighbor upsample + skip add (`low` `w*h*C`, `skip`/`out` `2w*2h*C`).
+pub(crate) fn nearest_upsample2x_add_nhwc<const C: usize>(
+    low: &[f32],
+    w: usize,
+    h: usize,
+    skip: &[f32],
+    out: &mut [f32],
+) {
+    assert!(C.is_multiple_of(8));
+    assert!(low.len() >= w * h * C && skip.len() >= 4 * w * h * C && out.len() >= 4 * w * h * C);
+    attuned!(
+        nearest_up_add_impl(low, w, h, C, skip, out),
+        [
+            v4x_t(cfg(avx512)),
+            v4_t(cfg(avx512)),
+            v3_t,
+            neon_t,
+            wasm128_t,
+            scalar_t
+        ]
+    );
+}
+
+/// 2x bilinear upsample (`half_pixel`), NHWC (`low` `w*h*C`, `out` `2w*2h*C`).
+pub(crate) fn bilinear_upsample2x_half_pixel_nhwc<const C: usize>(
+    low: &[f32],
+    w: usize,
+    h: usize,
+    out: &mut [f32],
+) {
+    assert!(C.is_multiple_of(8));
+    assert!(low.len() >= w * h * C && out.len() >= 4 * w * h * C);
+    attuned!(
+        bilinear_up_hp_impl(low, w, h, C, out),
+        [
+            v4x_t(cfg(avx512)),
+            v4_t(cfg(avx512)),
+            v3_t,
+            neon_t,
+            wasm128_t,
+            scalar_t
+        ]
+    );
+}
+
+/// Guided SE fusion: `gate = sigmoid(fc2(relu(fc1(mean(y1 + skip)))))`, `out = y1 + skip * gate`.
+pub(crate) fn se_gate_guided_add_nhwc<const C: usize, const MID_C: usize>(
+    y1: &[f32],
+    skip: &[f32],
+    w: usize,
+    h: usize,
+    fc1_w: &[f32],
+    fc1_b: &[f32],
+    fc2_w: &[f32],
+    fc2_b: &[f32],
+    out: &mut [f32],
+) {
+    assert!(C.is_multiple_of(8) && C <= 160 && MID_C >= 1);
+    assert!(y1.len() >= w * h * C && skip.len() >= w * h * C && out.len() >= w * h * C);
+    assert!(fc1_w.len() >= MID_C * C && fc1_b.len() >= MID_C);
+    assert!(fc2_w.len() >= C * MID_C && fc2_b.len() >= C);
+    attuned!(
+        se_gate_guided_add_impl(y1, skip, w, h, C, MID_C, fc1_w, fc1_b, fc2_w, fc2_b, out),
+        [
+            v4x_t(cfg(avx512)),
+            v4_t(cfg(avx512)),
+            v3_t,
+            neon_t,
+            wasm128_t,
+            scalar_t
+        ]
+    );
+}
+
+/// Small-channel (arbitrary `C`, e.g. 1, 4, 10) depthwise 3x3 stride-1 pad-1 conv
+/// for detection heads. `wts_raw` is `[C][9]` raw ONNX layout.
+pub(crate) fn depthwise_conv3x3_small_nhwc<const C: usize>(
+    inp: &[f32],
+    w: usize,
+    h: usize,
+    wts_raw: &[f32],
+    bias: &[f32],
+    act: Activation,
+    out: &mut [f32],
+) {
+    assert!(inp.len() >= w * h * C && out.len() >= w * h * C);
+    assert!(wts_raw.len() >= C * 9 && bias.len() >= C);
+    for oy in 0..h {
+        for ox in 0..w {
+            let ob = (oy * w + ox) * C;
+            let mut acc = [0.0f32; C];
+            acc.copy_from_slice(&bias[..C]);
+            for ky in 0..3usize {
+                let iy = oy + ky;
+                if iy == 0 || iy > h {
+                    continue;
+                }
+                for kx in 0..3usize {
+                    let ix = ox + kx;
+                    if ix == 0 || ix > w {
+                        continue;
+                    }
+                    let px = ((iy - 1) * w + (ix - 1)) * C;
+                    let k = ky * 3 + kx;
+                    for ch in 0..C {
+                        acc[ch] += inp[px + ch] * wts_raw[ch * 9 + k];
+                    }
+                }
+            }
+            for ch in 0..C {
+                out[ob + ch] = act.scalar(acc[ch]);
+            }
+        }
+    }
 }
 
 /// Pointwise 1x1 conv over `npix` NHWC pixels, fused bias + `Activation`.
@@ -1439,7 +2189,7 @@ pub fn conv_transpose2x2_s2_nhwc<const IN_C: usize, const OUT_C: usize>(
     act: Activation,
     out: &mut [f32],
 ) {
-    assert!(IN_C >= 1 && OUT_C.is_multiple_of(8) && OUT_C <= 160);
+    assert!(IN_C >= 1 && OUT_C >= 1 && OUT_C <= 160);
     assert!(inp.len() >= w * h * IN_C && bias.len() >= OUT_C);
     assert!(out.len() >= w * 2 * h * 2 * OUT_C);
     attuned!(

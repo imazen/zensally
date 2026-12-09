@@ -18,8 +18,8 @@ use crate::kernels::{
 };
 use crate::w24_plan::{self, idx};
 
-/// Embedded model (compressed ONNX bytes, committed under zensally-tract).
-const MODEL_GZ: &[u8] = include_bytes!("../../zensally-tract/models/microsalnet_v3ds_w24.onnx.gz");
+/// Embedded model (compressed ONNX bytes).
+const MODEL_GZ: &[u8] = include_bytes!("../models/microsalnet_v3ds_w24.onnx.gz");
 
 /// One ONNX initializer's location inside the decompressed model bytes.
 pub struct Weight {

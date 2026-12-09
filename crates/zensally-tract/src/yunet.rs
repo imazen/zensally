@@ -10,7 +10,7 @@ use tract_onnx::prelude::*;
 use zensally::{FaceDetector, FaceRect, ImageRef, PixelFormat};
 
 /// Embedded gzip-compressed YuNet 2023mar ONNX model.
-const MODEL_GZ: &[u8] = include_bytes!("../models/yunet_2023mar.onnx.gz");
+const MODEL_GZ: &[u8] = include_bytes!("../../zensally-micro/models/yunet_2023mar.onnx.gz");
 
 /// Detection strides for the YuNet feature pyramid.
 const STRIDES: [usize; 3] = [8, 16, 32];

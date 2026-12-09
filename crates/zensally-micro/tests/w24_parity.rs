@@ -9,7 +9,7 @@ use archmage::testing::{CompileTimePolicy, for_each_token_permutation};
 use tract_onnx::prelude::*;
 use zensally_micro::{W24MicroModel, W24Workspace, w24_plan};
 
-const MODEL_GZ: &[u8] = include_bytes!("../../zensally-tract/models/microsalnet_v3ds_w24.onnx.gz");
+const MODEL_GZ: &[u8] = include_bytes!("../models/microsalnet_v3ds_w24.onnx.gz");
 
 const TEST_IMAGES: &[&str] = &[
     "test_data/portrait.jpg",
