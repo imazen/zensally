@@ -212,10 +212,14 @@ pub(crate) fn exp_hp_scalar(x: f32) -> f32 {
 // `k8` (`f32x8`) for x86_64 v3/v4/v4x.
 // ---------------------------------------------------------------------------
 
+/// Pixels per partial sum when a gate averages a plane. One running `f32` sum
+/// over 128x128 pixels drifts, and the gate amplifies the error in the mean.
+const MEAN_BLOCK: usize = 256;
+
 macro_rules! define_nhwc_kernels {
     ($modname:ident, $vec:ident, $bnd:ident, $w:expr, $stem_blk:expr, $dw_blk:expr) => {
         mod $modname {
-            use super::{Activation, exp_hp_scalar};
+            use super::{Activation, MEAN_BLOCK, exp_hp_scalar};
             use magetypes::simd::backends::$bnd as Backend;
             use magetypes::simd::generic::$vec as V;
 
@@ -636,13 +640,19 @@ macro_rules! define_nhwc_kernels {
                 for cv0 in (0..nv).step_by(DW_BLK) {
                     let cnt = (nv - cv0).min(DW_BLK);
                     let mut sums = [V::<T>::zero_t(token); DW_BLK];
-                    for px in 0..npix {
-                        let base = px * c;
+                    for start in (0..npix).step_by(MEAN_BLOCK) {
+                        let mut block = [V::<T>::zero_t(token); DW_BLK];
+                        for px in start..(start + MEAN_BLOCK).min(npix) {
+                            let base = px * c;
+                            for sub in 0..cnt {
+                                let co = (cv0 + sub) * W;
+                                let a = V::<T>::from_slice_t(token, &y1[base + co..]);
+                                let b = V::<T>::from_slice_t(token, &skip[base + co..]);
+                                block[sub] += a + b;
+                            }
+                        }
                         for sub in 0..cnt {
-                            let co = (cv0 + sub) * W;
-                            let a = V::<T>::from_slice_t(token, &y1[base + co..]);
-                            let b = V::<T>::from_slice_t(token, &skip[base + co..]);
-                            sums[sub] += a + b;
+                            sums[sub] += block[sub];
                         }
                     }
                     for sub in 0..cnt {
@@ -889,10 +899,16 @@ macro_rules! define_nhwc_kernels {
                 for cv0 in (0..nv).step_by(DW_BLK) {
                     let cnt = (nv - cv0).min(DW_BLK);
                     let mut sums = [V::<T>::zero_t(token); DW_BLK];
-                    for px in 0..npix {
+                    for start in (0..npix).step_by(MEAN_BLOCK) {
+                        let mut block = [V::<T>::zero_t(token); DW_BLK];
+                        for px in start..(start + MEAN_BLOCK).min(npix) {
+                            for sub in 0..cnt {
+                                let co = (cv0 + sub) * W;
+                                block[sub] += V::<T>::from_slice_t(token, &inp[px * c + co..]);
+                            }
+                        }
                         for sub in 0..cnt {
-                            let co = (cv0 + sub) * W;
-                            sums[sub] += V::<T>::from_slice_t(token, &inp[px * c + co..]);
+                            sums[sub] += block[sub];
                         }
                     }
                     for sub in 0..cnt {
@@ -2511,5 +2527,67 @@ pub fn fpn_demo_forward(
         );
         centernet_peaks_3x3::<14>(b, s8w, s8h, 3, threshold, peaks);
         centernet_peaks_3x3::<14>(b, s8w, s8h, 4, threshold, peaks);
+    }
+}
+
+#[cfg(all(test, feature = "std"))]
+mod tests {
+    use super::*;
+    use alloc::vec;
+
+    /// The gates average up to 128x128 pixels. Compare them with an f64 mean on
+    /// a plane that size, where one running f32 sum drifts visibly.
+    #[test]
+    fn se_gates_average_large_planes_accurately() {
+        const C: usize = 16;
+        const SIDE: usize = 128;
+        let plane = |seed: usize| -> Vec<f32> {
+            (0..SIDE * SIDE * C)
+                .map(|i| 0.1 + ((i * 7919 + seed) % 1009) as f32 / 4096.0)
+                .collect()
+        };
+        let (inp, skip) = (plane(0), plane(500));
+        // fc1 passes the means through. fc2 scales them by 16 and centers the gate
+        // on the steep part of the sigmoid, so the output exposes mean errors.
+        let mut fc1_w = vec![0.0f32; C * C];
+        let mut fc2_w = vec![0.0f32; C * C];
+        for ch in 0..C {
+            fc1_w[ch * C + ch] = 1.0;
+            fc2_w[ch * C + ch] = 16.0;
+        }
+        let fc1_b = [0.0f32; C];
+
+        // 256 + 64 additions keep each mean within 320 * 2^-24 of its size, which
+        // is at most 6e-6 here. Measured 4e-7, against 2e-5 for one running sum.
+        let gate_error =
+            |planes: &[&[f32]], out: &[f32], scaled: &[f32], added: Option<&[f32]>, bias: f64| {
+                (0..C)
+                    .map(|ch| {
+                        let sum: f64 = planes
+                            .iter()
+                            .flat_map(|p| p.iter().skip(ch).step_by(C))
+                            .map(|&v| f64::from(v))
+                            .sum();
+                        let mean = sum / (SIDE * SIDE) as f64;
+                        let gate = 1.0 / (1.0 + (-(16.0 * mean + bias)).exp());
+                        let base = added.map_or(0.0, |a| f64::from(a[ch]));
+                        (f64::from(out[ch]) - (base + f64::from(scaled[ch]) * gate)).abs()
+                    })
+                    .fold(0.0, f64::max)
+            };
+
+        let mut out = vec![0.0f32; inp.len()];
+        se_gate_nhwc::<C, C>(
+            &inp, SIDE, SIDE, &fc1_w, &fc1_b, &fc2_w, &[-3.5; C], &mut out,
+        );
+        let plain = gate_error(&[&inp], &out, &inp, None, -3.5);
+        se_gate_guided_add_nhwc::<C, C>(
+            &inp, &skip, SIDE, SIDE, &fc1_w, &fc1_b, &fc2_w, &[-7.0; C], &mut out,
+        );
+        let guided = gate_error(&[&inp, &skip], &out, &skip, Some(&inp), -7.0);
+        assert!(
+            plain < 2e-6 && guided < 2e-6,
+            "plain={plain:e} guided={guided:e}"
+        );
     }
 }

@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **`zensally-micro` SelfieSeg accuracy:** the squeeze-and-excitation gates now average large planes in blocks of 256 pixels. A single running `f32` sum over up to 16,384 pixels drifted, and the gates amplified it. Across 24 photos, the average matte error against an `f64` reference fell by 40% and the largest fell from 1.4e-4 to 8.9e-5.
+
 ### QUEUED BREAKING CHANGES
 
 None.
