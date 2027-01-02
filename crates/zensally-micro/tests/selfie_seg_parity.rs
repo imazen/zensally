@@ -7,6 +7,7 @@ use std::sync::{Arc, OnceLock, PoisonError};
 
 use archmage::testing::{CompileTimePolicy, for_each_token_permutation};
 use tract_onnx::prelude::*;
+use tract_onnx::tract_core::{floats::FloatPrecisionTranslator, transform::ModelTransform};
 use zensally_micro::{SELFIE_SEG_SIZE, SelfieSegModel, SelfieSegWorkspace};
 
 const MODEL_GZ: &[u8] = include_bytes!("../models/selfie_seg.onnx.gz");
@@ -34,11 +35,14 @@ fn raw_onnx() -> Vec<u8> {
     out
 }
 
+/// The oracle, evaluated in `f64`. tract picks `f32` kernels by CPU, and on AVX2
+/// without AVX-512 they are up to 5.2e-5 off on `dog_beach.jpg`, more than the
+/// limit below.
 fn tract_model() -> &'static Arc<TypedRunnableModel> {
     static M: OnceLock<Arc<TypedRunnableModel>> = OnceLock::new();
     M.get_or_init(|| {
         let bytes = raw_onnx();
-        tract_onnx::onnx()
+        let mut model = tract_onnx::onnx()
             .model_for_read(&mut std::io::Cursor::new(&bytes))
             .expect("onnx parse")
             .with_input_fact(
@@ -46,6 +50,16 @@ fn tract_model() -> &'static Arc<TypedRunnableModel> {
                 InferenceFact::dt_shape(DatumType::F32, [1, 3, SELFIE_SEG_SIZE, SELFIE_SEG_SIZE]),
             )
             .expect("input fact")
+            .into_typed()
+            .expect("typed model");
+        // tract cannot run these in f64. Each output depends on a few inputs, so
+        // in f32 they add no accumulated error.
+        FloatPrecisionTranslator::with_filter(DatumType::F32, DatumType::F64, |node| {
+            !matches!(&*node.op.name(), "HardSwish" | "Sigmoid" | "Resize")
+        })
+        .transform(&mut model)
+        .expect("f64 model");
+        model
             .into_optimized()
             .expect("optimize")
             .into_runnable()
@@ -53,21 +67,21 @@ fn tract_model() -> &'static Arc<TypedRunnableModel> {
     })
 }
 
-fn tract_forward(nhwc: &[f32]) -> Vec<f32> {
+fn tract_forward(nhwc: &[f32]) -> Vec<f64> {
     let n = SELFIE_SEG_SIZE * SELFIE_SEG_SIZE;
-    let mut nchw = vec![0.0f32; 3 * n];
+    let mut nchw = vec![0.0f64; 3 * n];
     for i in 0..n {
-        nchw[i] = nhwc[i * 3];
-        nchw[n + i] = nhwc[i * 3 + 1];
-        nchw[2 * n + i] = nhwc[i * 3 + 2];
+        nchw[i] = f64::from(nhwc[i * 3]);
+        nchw[n + i] = f64::from(nhwc[i * 3 + 1]);
+        nchw[2 * n + i] = f64::from(nhwc[i * 3 + 2]);
     }
     let input =
         Tensor::from_shape(&[1, 3, SELFIE_SEG_SIZE, SELFIE_SEG_SIZE], &nchw).expect("tensor");
     let out = tract_model().run(tvec!(input.into())).expect("tract run");
     out[0]
         .as_plain_ram()
-        .and_then(|t| t.as_slice::<f32>().ok())
-        .expect("plain f32")
+        .and_then(|t| t.as_slice::<f64>().ok())
+        .expect("plain f64")
         .to_vec()
 }
 
@@ -104,15 +118,15 @@ fn selfie_seg_forward_matches_tract_on_real_images() {
         model.forward_nhwc(&input, &mut ws, &mut out);
 
         assert_eq!(out.len(), oracle.len());
-        let mut max_abs = 0.0f32;
+        let mut max_abs = 0.0f64;
         let mut sum_abs = 0.0f64;
         for (&a, &b) in out.iter().zip(oracle.iter()) {
             assert!((0.0..=1.0).contains(&a), "{path}: out of [0,1]: {a}");
-            let d = (a - b).abs();
+            let d = (f64::from(a) - b).abs();
             max_abs = max_abs.max(d);
-            sum_abs += f64::from(d);
+            sum_abs += d;
         }
-        let mean_abs = (sum_abs / out.len() as f64) as f32;
+        let mean_abs = sum_abs / out.len() as f64;
         eprintln!("{path}: selfie_seg vs tract max_abs={max_abs:e} mean_abs={mean_abs:e}");
         assert!(max_abs < 5e-5, "{path}: selfie_seg max_abs={max_abs:e}");
         assert!(mean_abs < 2e-6, "{path}: selfie_seg mean_abs={mean_abs:e}");
