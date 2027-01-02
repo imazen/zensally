@@ -16,6 +16,10 @@ All notable changes to this project are documented here. The format follows
 
 None.
 
+### Changed
+
+- **`zensally-micro` YuNet resize:** `preprocess_image_yunet_640_nhwc` now computes source positions exactly, keeps flat colors exact and gives the same bits on every SIMD tier. The largest error against an `f64` reference fell from 0.049 to 0.00004 on the 0–255 scale. Detections on WIDER FACE validation are unchanged in number, and boxes move by at most 0.0024 pixels. WASM SIMD128 resizing takes 31–41% less time under Wasmtime on x86-64.
+
 ## [0.2.0] - 2026-12-09
 
 Initial crates.io release of **`zensally`** (`0.2.0`) and **`zensally-micro`** (`0.2.0`).

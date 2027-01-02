@@ -280,3 +280,117 @@ fn yunet_warm_forward_allocates_nothing() {
     let allocs = alloc_count::ALLOCS.load(Ordering::SeqCst) - before;
     assert_eq!(allocs, 0, "warm yunet forward allocated {allocs} times");
 }
+
+/// Strided test image with `pixel(x, y)` giving RGB. Padding and alpha hold 99.
+fn strided_image(
+    (w, h): (usize, usize),
+    format: PixelFormat,
+    pixel: impl Fn(usize, usize) -> [u8; 3],
+) -> (Vec<u8>, usize) {
+    let bpp = format.bytes_per_pixel();
+    let stride = w * bpp + 5;
+    let mut pixels = vec![99; stride * h - 5];
+    for y in 0..h {
+        for x in 0..w {
+            let mut rgb = pixel(x, y);
+            if matches!(format, PixelFormat::Bgra) {
+                rgb.reverse();
+            }
+            pixels[y * stride + x * bpp..][..3].copy_from_slice(&rgb);
+        }
+    }
+    (pixels, stride)
+}
+
+const FORMATS: [PixelFormat; 3] = [PixelFormat::Rgb, PixelFormat::Rgba, PixelFormat::Bgra];
+
+#[test]
+fn yunet_resize_matches_align_corners_on_every_tier() {
+    let _serial = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut reference = vec![0.0; 640 * 640 * 3];
+    let mut actual = reference.clone();
+    let pixel = |x: usize, y: usize| {
+        [
+            (x * 17 + y * 79 + x * y) as u8,
+            (x * 101 + y * 3) as u8,
+            (x * x + y * 41) as u8,
+        ]
+    };
+    // (source, resized). A third of the source size gives fractional positions on
+    // both axes for every row shorter than a vector and every vector remainder.
+    let cases = (1..=17).map(|w| ((3 * w + 1, 1920), (w, 640))).chain([
+        ((1, 1), (640, 640)),
+        ((5, 7), (457, 640)),
+        ((1920, 4), (640, 1)),
+        ((480, 900), (341, 640)),
+        ((1920, 1080), (640, 360)),
+        // Positions this large lose fraction bits when computed in f32.
+        ((40_000, 100), (640, 2)),
+    ]);
+    for ((w, h), (cols, rows)) in cases {
+        for format in FORMATS {
+            let (pixels, stride) = strided_image((w, h), format, pixel);
+            let image = ImageRef::new_strided(&pixels, w as u32, h as u32, stride, format).unwrap();
+            let layout = preprocess_image_yunet_640_nhwc(&image, &mut reference);
+            let (left, top) = ((640 - cols) / 2, (640 - rows) / 2);
+            assert_eq!((layout.0, layout.1), (left as f32, top as f32), "{w}x{h}");
+
+            for y in 0..640 {
+                for x in 0..640 {
+                    let got = &reference[(y * 640 + x) * 3..][..3];
+                    let inside = (top..top + rows).contains(&y) && (left..left + cols).contains(&x);
+                    if !inside {
+                        assert_eq!(got, [0.0; 3], "{w}x{h} {format:?} padding at {x},{y}");
+                        continue;
+                    }
+                    let sx = ((x - left) * (w - 1)) as f64 / (cols - 1).max(1) as f64;
+                    let sy = ((y - top) * (h - 1)) as f64 / (rows - 1).max(1) as f64;
+                    let (x0, y0) = (sx as usize, sy as usize);
+                    let (x1, y1) = ((x0 + 1).min(w - 1), (y0 + 1).min(h - 1));
+                    let (fx, fy) = (sx.fract(), sy.fract());
+                    let corners = [pixel(x0, y0), pixel(x1, y0), pixel(x0, y1), pixel(x1, y1)];
+                    for c in 0..3 {
+                        let [a, b, d, e] = corners.map(|rgb| f64::from(rgb[2 - c]));
+                        let expected =
+                            (a * (1.0 - fx) + b * fx) * (1.0 - fy) + (d * (1.0 - fx) + e * fx) * fy;
+                        assert!(
+                            (f64::from(got[c]) - expected).abs() < 0.00005,
+                            "{w}x{h} {format:?} at {x},{y},{c}: {} vs {expected}",
+                            got[c]
+                        );
+                    }
+                }
+            }
+
+            let _ = for_each_token_permutation(CompileTimePolicy::Warn, |perm| {
+                actual.fill(f32::NAN);
+                let tier_layout = preprocess_image_yunet_640_nhwc(&image, &mut actual);
+                assert_eq!(tier_layout, layout);
+                assert!(actual == reference, "{w}x{h} {format:?} {perm}");
+            });
+        }
+    }
+}
+
+#[test]
+fn yunet_resize_keeps_flat_colors_exact() {
+    let _serial = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut out = vec![0.0; 640 * 640 * 3];
+    for ((w, h), (cols, rows)) in [
+        ((10, 1920), (3, 640)),
+        ((480, 900), (341, 640)),
+        ((1920, 1080), (640, 360)),
+    ] {
+        for format in FORMATS {
+            for rgb in [[255, 255, 255], [254, 1, 127], [17, 99, 203]] {
+                let (pixels, stride) = strided_image((w, h), format, |_, _| rgb);
+                let image =
+                    ImageRef::new_strided(&pixels, w as u32, h as u32, stride, format).unwrap();
+                preprocess_image_yunet_640_nhwc(&image, &mut out);
+                let bgr = [rgb[2], rgb[1], rgb[0]].map(f32::from);
+                let exact = out.as_chunks::<3>().0.iter().filter(|p| **p == bgr).count();
+                assert_eq!(exact, cols * rows, "{w}x{h} {format:?} {rgb:?}");
+            }
+        }
+    }
+}
