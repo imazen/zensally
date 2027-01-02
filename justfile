@@ -103,13 +103,18 @@ model-sizes:
     @echo "ONNX model sizes:"
     @ls -la crates/zensally-tract/models/
 
+# Newer nightlies attach always-true bounds such as `RawVecInner: Send` to
+# auto-trait impls. zenutils-apidoc reads any bound as a missing trait and would
+# record `SaliencyMap: !Send`. Move this pin once the tool handles those bounds.
+api_doc_toolchain := env_var_or_default("ZEN_API_DOC_TOOLCHAIN", "nightly-2026-10-15")
+
 # Regenerate the public-API surface snapshots (docs/public-api/)
 api-doc:
-    cargo test --manifest-path apidoc/Cargo.toml
+    ZEN_API_DOC_TOOLCHAIN={{api_doc_toolchain}} cargo test --manifest-path apidoc/Cargo.toml
 
 # Verify the committed snapshots are current
 api-doc-check:
-    ZEN_API_DOC=check cargo test --manifest-path apidoc/Cargo.toml
+    ZEN_API_DOC=check ZEN_API_DOC_TOOLCHAIN={{api_doc_toolchain}} cargo test --manifest-path apidoc/Cargo.toml
 
 # Development-only completed preprocessing profiler. No model or pixel changes.
 coz-build:
