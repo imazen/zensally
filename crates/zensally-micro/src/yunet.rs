@@ -715,65 +715,114 @@ fn load_rgb3_packed(row: &[u8], o: usize) -> i32 {
     }
 }
 
+/// Source position of destination `index` on an align-corners axis, as the
+/// left sample and the fraction towards its right neighbour.
+///
+/// The position is the exact ratio `index * max_source / (output_len - 1)`.
+/// Rounding that ratio to `f32` before multiplying loses low bits at large
+/// indices, so divide in integers and round only the final fraction. Both
+/// operands of the fraction are below 640 and convert to `f32` exactly.
+fn sample_axis(index: usize, max_source: usize, output_len: usize) -> (usize, f32) {
+    let numerator = index as u64 * max_source as u64;
+    let divisor = (output_len - 1).max(1) as u64;
+    (
+        (numerator / divisor) as usize,
+        (numerator % divisor) as f32 / divisor as f32,
+    )
+}
+
+/// Horizontal sample positions, shared by every row of one resize.
+struct Columns {
+    left: [u32; YUNET_INPUT_SIZE],
+    fraction: [f32; YUNET_INPUT_SIZE],
+    /// Output columns in use, `1..=YUNET_INPUT_SIZE`. Later entries stay at
+    /// source column 0 so a vector wider than the row reads valid pixels.
+    len: usize,
+    /// Last source column.
+    max_source: usize,
+}
+
+impl Columns {
+    fn new(max_source: usize, len: usize) -> Self {
+        let mut columns = Self {
+            left: [0; YUNET_INPUT_SIZE],
+            fraction: [0.0; YUNET_INPUT_SIZE],
+            len,
+            max_source,
+        };
+        for x in 0..len {
+            let (left, fraction) = sample_axis(x, max_source, len);
+            columns.left[x] = left as u32;
+            columns.fraction[x] = fraction;
+        }
+        columns
+    }
+}
+
 macro_rules! define_yunet_prep {
-    ($modname:ident, $vec:ident, $ivec:ident, $bnd:ident, $w:expr, $w3:expr, $lanes:expr) => {
+    ($modname:ident, $vec:ident, $ivec:ident, $bnd:ident, $w:expr) => {
         mod $modname {
-            use super::load_rgb3_packed;
+            use super::{Columns, PixelFormat, load_rgb3_packed};
             use magetypes::simd::backends::$bnd as Backend;
             use magetypes::simd::generic::{$ivec as I, $vec as V};
 
             const W: usize = $w;
-            const W3: usize = $w3;
 
             #[inline(always)]
-            fn unpack_3_f32<T: Backend>(packed: I<T>, mask_ff: I<T>) -> (V<T>, V<T>, V<T>) {
-                let c0 = (packed & mask_ff).to_f32();
-                let c1 = (packed.shr_logical_const::<8>() & mask_ff).to_f32();
-                let c2 = (packed.shr_logical_const::<16>() & mask_ff).to_f32();
-                (c0, c1, c2)
+            fn unpack_3_f32<T: Backend>(packed: I<T>, mask_ff: I<T>) -> [V<T>; 3] {
+                [
+                    (packed & mask_ff).to_f32(),
+                    (packed.shr_logical_const::<8>() & mask_ff).to_f32(),
+                    (packed.shr_logical_const::<16>() & mask_ff).to_f32(),
+                ]
+            }
+
+            /// Returns `a` exactly when `a == b`, so flat regions survive both
+            /// passes. Multiply and add stay separate on every tier: results
+            /// match bit for bit and strict WASM needs no software FMA.
+            #[inline(always)]
+            fn lerp<T: Backend>(a: V<T>, b: V<T>, t: V<T>) -> V<T> {
+                (b - a) * t + a
+            }
+
+            /// Interpolate rows `a..b` and `c..d` by `fx`, then between them by `fy`.
+            ///
+            /// This is a function because a closure is not guaranteed to inline
+            /// into the caller's target-feature context.
+            #[inline(always)]
+            fn bilerp<T: Backend>(a: V<T>, b: V<T>, c: V<T>, d: V<T>, fx: V<T>, fy: V<T>) -> V<T> {
+                lerp(lerp(a, b, fx), lerp(c, d, fx), fy)
             }
 
             #[inline(always)]
-            #[allow(clippy::too_many_arguments, clippy::needless_range_loop)]
+            fn store_interleaved<T: Backend>(channels: [V<T>; 3], out: &mut [f32; 3 * W]) {
+                let [v0, v1, v2] = V::<T>::interleave_3ch(channels);
+                v0.store((&mut out[..W]).try_into().unwrap());
+                v1.store((&mut out[W..2 * W]).try_into().unwrap());
+                v2.store((&mut out[2 * W..]).try_into().unwrap());
+            }
+
+            /// Write one resized row as interleaved BGR. `dst_row` holds exactly
+            /// `columns.len` pixels.
+            #[inline(always)]
+            #[allow(clippy::needless_range_loop)]
             pub(crate) fn preprocess_bgr_row<T: Backend>(
                 token: T,
                 row0: &[u8],
                 row1: &[u8],
-                bpp: usize,
-                is_bgra: bool,
-                max_x: usize,
-                resized_w: usize,
-                x_ratio: f32,
+                format: PixelFormat,
+                columns: &Columns,
                 fy: f32,
                 dst_row: &mut [f32],
             ) {
-                let one = V::<T>::splat_t(token, 1.0);
-                let zero_v = V::<T>::zero_t(token);
-                let lanes = V::<T>::from_array_t(token, $lanes);
-                let x_ratio_v = V::<T>::splat_t(token, x_ratio);
+                let bpp = format.bytes_per_pixel();
                 let fy_v = V::<T>::splat_t(token, fy);
-                let fy_inv_v = one - fy_v;
-                let max_x_i32 = I::<T>::splat_t(token, max_x as i32);
                 let mask_ff = I::<T>::splat_t(token, 0xff);
-
-                let mut dx = 0usize;
-                while dx + W <= resized_w {
-                    let xfv =
-                        ((V::<T>::splat_t(token, dx as f32) + lanes) * x_ratio_v).max_fast(zero_v);
-                    let x0_i32 = xfv.to_i32_fast();
-                    let fx = xfv - x0_i32.to_f32();
-                    let fx_inv = one - fx;
-
-                    let x0_clamped = x0_i32.min(max_x_i32);
-                    let x0_a = x0_clamped.to_array();
-                    let x1_a = (x0_clamped + I::<T>::splat_t(token, 1))
-                        .min(max_x_i32)
-                        .to_array();
-
-                    let w00 = fx_inv * fy_inv_v;
-                    let w10 = fx * fy_inv_v;
-                    let w01 = fx_inv * fy_v;
-                    let w11 = fx * fy_v;
+                let last = columns.len.saturating_sub(W);
+                let mut dx = 0;
+                loop {
+                    let fx = V::<T>::from_slice_t(token, &columns.fraction[dx..dx + W]);
+                    let left = &columns.left[dx..dx + W];
 
                     let mut p00 = [0i32; W];
                     let mut p10 = [0i32; W];
@@ -782,8 +831,8 @@ macro_rules! define_yunet_prep {
 
                     if bpp == 4 {
                         for k in 0..W {
-                            let o0 = x0_a[k] as usize * 4;
-                            let o1 = x1_a[k] as usize * 4;
+                            let o0 = left[k] as usize * 4;
+                            let o1 = (left[k] as usize + 1).min(columns.max_source) * 4;
                             p00[k] = i32::from_le_bytes(row0[o0..o0 + 4].try_into().unwrap());
                             p10[k] = i32::from_le_bytes(row0[o1..o1 + 4].try_into().unwrap());
                             p01[k] = i32::from_le_bytes(row1[o0..o0 + 4].try_into().unwrap());
@@ -791,8 +840,8 @@ macro_rules! define_yunet_prep {
                         }
                     } else {
                         for k in 0..W {
-                            let o0 = x0_a[k] as usize * bpp;
-                            let o1 = x1_a[k] as usize * bpp;
+                            let o0 = left[k] as usize * 3;
+                            let o1 = (left[k] as usize + 1).min(columns.max_source) * 3;
                             p00[k] = load_rgb3_packed(row0, o0);
                             p10[k] = load_rgb3_packed(row0, o1);
                             p01[k] = load_rgb3_packed(row1, o0);
@@ -800,114 +849,56 @@ macro_rules! define_yunet_prep {
                         }
                     }
 
-                    let (c0_00, c1_00, c2_00) =
-                        unpack_3_f32(I::<T>::from_array_t(token, p00), mask_ff);
-                    let (c0_10, c1_10, c2_10) =
-                        unpack_3_f32(I::<T>::from_array_t(token, p10), mask_ff);
-                    let (c0_01, c1_01, c2_01) =
-                        unpack_3_f32(I::<T>::from_array_t(token, p01), mask_ff);
-                    let (c0_11, c1_11, c2_11) =
-                        unpack_3_f32(I::<T>::from_array_t(token, p11), mask_ff);
+                    let c00 = unpack_3_f32(I::<T>::from_array_t(token, p00), mask_ff);
+                    let c10 = unpack_3_f32(I::<T>::from_array_t(token, p10), mask_ff);
+                    let c01 = unpack_3_f32(I::<T>::from_array_t(token, p01), mask_ff);
+                    let c11 = unpack_3_f32(I::<T>::from_array_t(token, p11), mask_ff);
 
-                    let c0 = c0_00.mul_add_relaxed(
-                        w00,
-                        c0_10.mul_add_relaxed(w10, c0_01.mul_add_relaxed(w01, c0_11 * w11)),
-                    );
-                    let c1 = c1_00.mul_add_relaxed(
-                        w00,
-                        c1_10.mul_add_relaxed(w10, c1_01.mul_add_relaxed(w01, c1_11 * w11)),
-                    );
-                    let c2 = c2_00.mul_add_relaxed(
-                        w00,
-                        c2_10.mul_add_relaxed(w10, c2_01.mul_add_relaxed(w01, c2_11 * w11)),
-                    );
+                    let c0 = bilerp(c00[0], c10[0], c01[0], c11[0], fx, fy_v);
+                    let c1 = bilerp(c00[1], c10[1], c01[1], c11[1], fx, fy_v);
+                    let c2 = bilerp(c00[2], c10[2], c01[2], c11[2], fx, fy_v);
+                    // BGRA is already in output order. RGB and RGBA are reversed.
+                    let bgr = if matches!(format, PixelFormat::Bgra) {
+                        [c0, c1, c2]
+                    } else {
+                        [c2, c1, c0]
+                    };
 
-                    // Output BGR order: if input is BGRA, (c0,c1,c2) is already (B,G,R).
-                    // If input is RGB/RGBA, (c2,c1,c0) is (B,G,R).
-                    let [b, g, r] = if is_bgra { [c0, c1, c2] } else { [c2, c1, c0] };
-                    let [v0, v1, v2] = V::<T>::interleave_3ch([b, g, r]);
-                    let dst: &mut [f32; W3] =
-                        (&mut dst_row[dx * 3..dx * 3 + W3]).try_into().unwrap();
-                    let (d0, rest) = dst.split_at_mut(W);
-                    let (d1, d2) = rest.split_at_mut(W);
-                    v0.store(d0.try_into().unwrap());
-                    v1.store(d1.try_into().unwrap());
-                    v2.store(d2.try_into().unwrap());
+                    if columns.len < W {
+                        let mut block = [0.0; 3 * W];
+                        store_interleaved(bgr, &mut block);
+                        dst_row.copy_from_slice(&block[..dst_row.len()]);
+                        break;
+                    }
+                    let block = &mut dst_row[dx * 3..][..3 * W];
+                    store_interleaved(bgr, block.try_into().unwrap());
 
-                    dx += W;
-                }
-
-                // Scalar tail
-                let (b_idx, g_idx, r_idx) = if is_bgra { (0, 1, 2) } else { (2, 1, 0) };
-                let fy_inv = 1.0 - fy;
-                while dx < resized_w {
-                    let xf = dx as f32 * x_ratio;
-                    let x0 = (xf as usize).min(max_x);
-                    let x1 = (x0 + 1).min(max_x);
-                    let fx = xf - x0 as f32;
-                    let fx_inv = 1.0 - fx;
-                    let w00 = fx_inv * fy_inv;
-                    let w10 = fx * fy_inv;
-                    let w01 = fx_inv * fy;
-                    let w11 = fx * fy;
-                    let o0 = x0 * bpp;
-                    let o1 = x1 * bpp;
-                    let b = row0[o0 + b_idx] as f32 * w00
-                        + row0[o1 + b_idx] as f32 * w10
-                        + row1[o0 + b_idx] as f32 * w01
-                        + row1[o1 + b_idx] as f32 * w11;
-                    let g = row0[o0 + g_idx] as f32 * w00
-                        + row0[o1 + g_idx] as f32 * w10
-                        + row1[o0 + g_idx] as f32 * w01
-                        + row1[o1 + g_idx] as f32 * w11;
-                    let r = row0[o0 + r_idx] as f32 * w00
-                        + row0[o1 + r_idx] as f32 * w10
-                        + row1[o0 + r_idx] as f32 * w01
-                        + row1[o1 + r_idx] as f32 * w11;
-                    dst_row[dx * 3] = b;
-                    dst_row[dx * 3 + 1] = g;
-                    dst_row[dx * 3 + 2] = r;
-                    dx += 1;
+                    if dx == last {
+                        break;
+                    }
+                    // The final block overlaps the previous one. Recomputing those
+                    // lanes gives the same bits, so no scalar tail is needed.
+                    dx = (dx + W).min(last);
                 }
             }
         }
     };
 }
 
-define_yunet_prep!(
-    prep4,
-    f32x4,
-    i32x4,
-    F32x4Convert,
-    4,
-    12,
-    [0.0, 1.0, 2.0, 3.0]
-);
+define_yunet_prep!(prep4, f32x4, i32x4, F32x4Convert, 4);
 #[cfg(target_arch = "x86_64")]
-define_yunet_prep!(
-    prep8,
-    f32x8,
-    i32x8,
-    F32x8Convert,
-    8,
-    24,
-    [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]
-);
+define_yunet_prep!(prep8, f32x8, i32x8, F32x8Convert, 8);
 
 mod sealed_prep {
     use super::*;
 
     pub(crate) trait YuNetPrepTier: Copy {
-        #[allow(clippy::too_many_arguments)]
         fn preprocess_bgr_row(
             self,
             row0: &[u8],
             row1: &[u8],
-            bpp: usize,
-            is_bgra: bool,
-            max_x: usize,
-            resized_w: usize,
-            x_ratio: f32,
+            format: PixelFormat,
+            columns: &Columns,
             fy: f32,
             dst_row: &mut [f32],
         );
@@ -922,17 +913,12 @@ mod sealed_prep {
                     self,
                     row0: &[u8],
                     row1: &[u8],
-                    bpp: usize,
-                    is_bgra: bool,
-                    max_x: usize,
-                    resized_w: usize,
-                    x_ratio: f32,
+                    format: PixelFormat,
+                    columns: &Columns,
                     fy: f32,
                     dst_row: &mut [f32],
                 ) {
-                    $mod::preprocess_bgr_row(
-                        self, row0, row1, bpp, is_bgra, max_x, resized_w, x_ratio, fy, dst_row,
-                    );
+                    $mod::preprocess_bgr_row(self, row0, row1, format, columns, fy, dst_row);
                 }
             }
         };
@@ -955,37 +941,33 @@ mod sealed_prep {
 }
 
 #[attune(_*_t, +v4x(cfg(avx512)), +v4(cfg(avx512)))]
-#[allow(clippy::too_many_arguments)]
 fn preprocess_yunet_impl(
     token: Token,
-    pixels: &[u8],
-    src_stride: usize,
-    packed: usize,
-    max_x: usize,
-    max_y: usize,
-    bpp: usize,
-    is_bgra: bool,
-    resized_w: usize,
+    image: &ImageRef<'_>,
+    columns: &Columns,
     resized_h: usize,
     pad_left: usize,
     pad_top: usize,
-    x_ratio: f32,
-    y_ratio: f32,
     dst_640x640x3: &mut [f32],
 ) {
     const DST_ROW: usize = YUNET_INPUT_SIZE * 3;
+    let packed = image.width as usize * image.format.bytes_per_pixel();
+    let max_y = image.height as usize - 1;
     for dst_y in 0..resized_h {
-        let src_yf = dst_y as f32 * y_ratio;
-        let y0 = (src_yf as usize).min(max_y);
+        let (y0, fy) = sample_axis(dst_y, max_y, resized_h);
         let y1 = (y0 + 1).min(max_y);
-        let fy = src_yf - y0 as f32;
-        let row0 = &pixels[y0 * src_stride..y0 * src_stride + packed];
-        let row1 = &pixels[y1 * src_stride..y1 * src_stride + packed];
-        let out_y = dst_y + pad_top;
-        let dst_row = &mut dst_640x640x3
-            [out_y * DST_ROW + pad_left * 3..out_y * DST_ROW + (pad_left + resized_w) * 3];
+        let row0 = &image.pixels[y0 * image.stride..][..packed];
+        let row1 = &image.pixels[y1 * image.stride..][..packed];
+        let dst_row =
+            &mut dst_640x640x3[(dst_y + pad_top) * DST_ROW + pad_left * 3..][..columns.len * 3];
         <Token as sealed_prep::YuNetPrepTier>::preprocess_bgr_row(
-            token, row0, row1, bpp, is_bgra, max_x, resized_w, x_ratio, fy, dst_row,
+            token,
+            row0,
+            row1,
+            image.format,
+            columns,
+            fy,
+            dst_row,
         );
     }
 }
@@ -1016,39 +998,9 @@ pub fn preprocess_image_yunet_640_nhwc(
         return (pad_left as f32, pad_top as f32, ratio);
     }
 
-    let bpp = image.format.bytes_per_pixel();
-    let is_bgra = matches!(image.format, PixelFormat::Bgra);
-    let max_x = image.width as usize - 1;
-    let max_y = image.height as usize - 1;
-    let x_ratio = if resized_w > 1 {
-        max_x as f32 / (resized_w as f32 - 1.0)
-    } else {
-        0.0
-    };
-    let y_ratio = if resized_h > 1 {
-        max_y as f32 / (resized_h as f32 - 1.0)
-    } else {
-        0.0
-    };
-    let packed = image.width as usize * bpp;
-
+    let columns = Columns::new(image.width as usize - 1, resized_w);
     attuned!(
-        preprocess_yunet_impl(
-            image.pixels,
-            image.stride,
-            packed,
-            max_x,
-            max_y,
-            bpp,
-            is_bgra,
-            resized_w,
-            resized_h,
-            pad_left,
-            pad_top,
-            x_ratio,
-            y_ratio,
-            dst_640x640x3,
-        ),
+        preprocess_yunet_impl(image, &columns, resized_h, pad_left, pad_top, dst_640x640x3),
         [
             v4x_t(cfg(avx512)),
             v4_t(cfg(avx512)),
